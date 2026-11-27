@@ -127,10 +127,17 @@ async function getRoom(roomId) {
 
 async function snapshotOf(room, openid, now) {
   if (!room) return null
-  const snapshot = L.materialize(room, now, openid, await usersOf(room))
+  const users = await usersOf(room)
+  const snapshot = L.materialize(room, now, openid, users)
   // 和 room.respond 同一口径：烧完未结算时把 startAt 带出去，
   // 前端进房补收不能再只看 endAt（realSeat 会把它清成 0）。
   snapshot.needSettle = L.needSettleOf(room, openid, now)
+  // 权威 self 也要带：room.respond 里有，这里漏了的话，补收成功后
+  // applySnapshot(res.snapshot) 会让 this._self 留在旧值，顶栏读不到刚加的清气。
+  // 换过房的人尤其明显——香在旧房结算，当前房的席位 qi 还是 0，
+  // 但 users.dailyQi 已经涨了，顶栏必须认这个权威值。
+  const u = users && users[openid]
+  if (u) snapshot.self = L.selfSummary(u)
   return snapshot
 }
 

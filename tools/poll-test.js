@@ -369,6 +369,23 @@ const seat = (o) => Object.assign({ uid: 'u' + Math.random(), isNpc: false, away
   await flush()
   ck(finishCalls13 === 1, '快照里没有自己的席也能补收（记录在 past）', finishCalls13)
 
+  console.log('\n===== 14. 顶栏清气认权威 self.dailyQi，不认当前房席位 qi =====')
+  const pq = makePage()
+  pq.applySnapshot({
+    roomId: 108,
+    seats: [seat({ uid: 'me14', isSelf: true, state: 'idle', qi: 0 })],
+    self: { dailyQi: 180, totalQi: 240, minutes: 25, sticks: 1 }
+  })
+  ck(pq.data.myQi === 180, '座位 qi 还是 0 时，顶栏用 self.dailyQi（补收/换房场景）', pq.data.myQi)
+
+  // 老快照没带 self（mock / 旧云端）→ 回退席位 qi，不能变成 0 之外还报错
+  const pq2 = makePage()
+  pq2.applySnapshot({
+    roomId: 108,
+    seats: [seat({ uid: 'me142', isSelf: true, state: 'idle', qi: 60 })]
+  })
+  ck(pq2.data.myQi === 60, '没有 self 时回退读席位 qi', pq2.data.myQi)
+
   Object.assign(global, REAL)
   console.log(ok ? '\n全部通过 ✅' : '\n有失败 ❌')
   process.exit(ok ? 0 : 1)

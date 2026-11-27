@@ -1432,6 +1432,10 @@ const me = snap => snap.seats.filter(s => s.isSelf)
   ck(stFin.ok && stFin.qiGain > 0, '收香正常入账', [stFin.gain, stFin.qiGain])
   ck(stFin.snapshot && stFin.snapshot.needSettle === 0,
     '结算后收香快照不再带标记（不会重复补收）', stFin.snapshot && stFin.snapshot.needSettle)
+  ck(stFin.snapshot && stFin.snapshot.self &&
+    stFin.snapshot.self.dailyQi === (Number(userDoc('settle_hint').dailyQi) || 0),
+    '收香快照带权威 self.dailyQi（房间页顶栏据此刷新，换房也不为 0）',
+    stFin.snapshot && stFin.snapshot.self && stFin.snapshot.self.dailyQi)
   stSnap = await call(roomFn, { action: 'state' })
   ck(stSnap.snapshot.needSettle === 0, '重新进房也不再带标记', stSnap.snapshot.needSettle)
 

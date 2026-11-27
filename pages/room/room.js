@@ -486,11 +486,16 @@ Page({
     if (this.data.realCount !== realCount) patch.realCount = realCount
     if (this.data.npcCount !== n - realCount) patch.npcCount = n - realCount
 
-    // 我的清气：直接取我这一席的 qi —— 和徽章、光环用的是同一个数，
-    // 不会出现「顶栏 240、徽章却按 200 排」这种两套账。
-    // 它是每炷香才变一次的量，不参与每秒刷新，所以放在这里而不是 tick 里。
+    // 我的清气：优先认服务端权威的 self.dailyQi（users 表），
+    // 席位 qi 只作兜底 —— 换房/补收时香在旧房结算，当前房那一席的 qi
+    // 还是 0，只有 users.dailyQi 是对的（「我的」页读的就是它）。
+    // 每炷香才变一次，不参与每秒刷新，所以放在这里而不是 tick 里。
     const me = live.find(s => s.isSelf)
-    const myQi = me ? Math.round(me.qi || 0) : 0
+    const authoritativeQi = this._self && this._self.dailyQi !== undefined
+      ? Number(this._self.dailyQi) : null
+    const myQi = Math.round(authoritativeQi !== null && isFinite(authoritativeQi)
+      ? authoritativeQi
+      : (me ? Number(me.qi) || 0 : 0))
     if (this.data.myQi !== myQi) patch.myQi = myQi
 
     if (Object.keys(patch).length) this.setData(patch)
