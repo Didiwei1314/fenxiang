@@ -1,0 +1,345 @@
+/* 我的：沿用竹舍纸色 / 深棕 serif，和房间页同一套视觉语言 */
+.mine {
+  position: relative;
+  width: 100vw;
+  min-height: 100vh;
+  background: #f4efe2;
+  overflow: hidden;
+}
+
+.bg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.5;
+  z-index: 0;
+}
+
+.mine-top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  padding: 0 40rpx 20rpx;
+}
+
+/* 返回：做成有底色和边框的小胶囊，一眼看得出能点。
+   箭头用 CSS 两条边线拼（‹），不用字符 —— 字符箭头在 iOS/安卓粗细不一致。 */
+.mine-back {
+  display: flex;
+  align-items: center;
+  padding: 12rpx 22rpx 12rpx 16rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 253, 246, 0.92);
+  border: 1rpx solid rgba(122, 90, 36, 0.42);
+  box-shadow: 0 3rpx 10rpx rgba(86, 68, 42, 0.12);
+}
+
+.mine-back-arrow {
+  width: 16rpx;
+  height: 16rpx;
+  margin-right: 12rpx;
+  border-left: 3rpx solid #7a5a24;
+  border-bottom: 3rpx solid #7a5a24;
+  transform: rotate(45deg);
+}
+
+.mine-back text {
+  font-size: 26rpx;
+  color: #7a5a24;
+  letter-spacing: 2rpx;
+}
+
+.mine-back-hover { opacity: 0.7; }
+.mine-back:active { opacity: 0.7; }
+
+.mine-body {
+  position: relative;
+  z-index: 1;
+  padding: 60rpx 48rpx calc(180rpx + env(safe-area-inset-bottom));
+}
+
+/* 头像：圆纸底 + 一个「竹」字，不依赖云存储图片，避免真机加载失败 */
+.profile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.avatar {
+  width: 160rpx;
+  height: 160rpx;
+  border-radius: 50%;
+  background: rgba(255, 253, 246, 0.9);
+  border: 2rpx solid rgba(122, 90, 36, 0.4);
+  box-shadow: 0 8rpx 24rpx rgba(86, 68, 42, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 72rpx;
+  color: #7a5a24;
+}
+
+.profile-name-row {
+  margin-top: 24rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.profile-name {
+  font-size: 34rpx;
+  color: #5f5646;
+  letter-spacing: 4rpx;
+}
+
+/* 名字旁的小「改」：不做图标资源，一个描边小胶囊足够说明可点 */
+.name-edit {
+  margin-left: 14rpx;
+  padding: 2rpx 12rpx;
+  border: 1rpx solid rgba(122, 90, 36, 0.45);
+  border-radius: 999rpx;
+  font-size: 20rpx;
+  line-height: 1.4;
+  color: #7a5a24;
+  letter-spacing: 1rpx;
+}
+
+.name-edit-hover {
+  background: rgba(122, 90, 36, 0.12);
+}
+
+.profile-sub {
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  color: #9a8d76;
+  letter-spacing: 2rpx;
+}
+
+/* 清气双栏 */
+.stats-card {
+  margin-top: 56rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 36rpx 0;
+  border-radius: 24rpx;
+  background: rgba(255, 253, 246, 0.82);
+  border: 1rpx solid rgba(138, 122, 92, 0.3);
+  box-shadow: 0 6rpx 18rpx rgba(86, 68, 42, 0.08);
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 180rpx;
+}
+
+.stat-num {
+  font-size: 52rpx;
+  line-height: 1;
+  color: #7a5a24;
+}
+
+.stat-label {
+  margin-top: 14rpx;
+  font-size: 22rpx;
+  color: #9a8d76;
+  letter-spacing: 2rpx;
+}
+
+.stat-divider {
+  width: 1rpx;
+  height: 64rpx;
+  background: rgba(138, 122, 92, 0.28);
+}
+
+/* 静坐统计：三栏，字段都来自昨日快照与 self，不另造数据 */
+.stats-grid {
+  margin-top: 28rpx;
+  display: flex;
+  align-items: stretch;
+  padding: 28rpx 0;
+  border-radius: 20rpx;
+  background: rgba(255, 253, 246, 0.72);
+  border: 1rpx solid rgba(138, 122, 92, 0.24);
+}
+
+.grid-cell {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+}
+
+.grid-cell + .grid-cell::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6rpx;
+  bottom: 6rpx;
+  width: 1rpx;
+  background: rgba(138, 122, 92, 0.2);
+}
+
+.grid-num {
+  font-size: 42rpx;
+  line-height: 1;
+  color: #7a5a24;
+}
+
+.grid-unit {
+  margin-top: 2rpx;
+  font-size: 18rpx;
+  color: #a89b84;
+}
+
+.grid-label {
+  margin-top: 12rpx;
+  font-size: 21rpx;
+  color: #857b6a;
+  letter-spacing: 2rpx;
+}
+
+/* 昨日小札摘要 */
+.report-card {
+  margin-top: 36rpx;
+  padding: 30rpx 32rpx;
+  border-radius: 20rpx;
+  background: rgba(255, 253, 246, 0.62);
+  border: 1rpx solid rgba(138, 122, 92, 0.22);
+}
+
+.report-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.report-title {
+  font-size: 26rpx;
+  color: #6b6051;
+  letter-spacing: 3rpx;
+}
+
+.report-rank {
+  font-size: 24rpx;
+  color: #8a6a30;
+}
+
+.report-line {
+  margin-top: 14rpx;
+  font-size: 23rpx;
+  color: #857b6a;
+  line-height: 1.6;
+}
+
+/* 底部文案：原来放在 body 中间压在背景桌子上，改成固定在页面最下方。
+   bottom 留够安全区 + 悬浮按钮高度，别和右下按钮撞。 */
+.hint {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(28rpx + env(safe-area-inset-bottom));
+  z-index: 1;
+  text-align: center;
+  font-size: 22rpx;
+  color: #8a7d66;
+  letter-spacing: 3rpx;
+  pointer-events: none;
+}
+
+/* 改花名弹层：居中纸卡，和房间里的声音 popup 同一套色；z-index 压过底部文案与悬浮按钮 */
+.rename-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(38, 32, 24, 0.44);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rename-card {
+  width: 600rpx;
+  padding: 44rpx 40rpx 36rpx;
+  border-radius: 24rpx;
+  background: #fbf7ec;
+  border: 2rpx solid rgba(122, 90, 36, 0.3);
+  box-shadow: 0 20rpx 60rpx rgba(30, 22, 12, 0.24);
+  display: flex;
+  flex-direction: column;
+}
+
+.rename-title {
+  font-size: 34rpx;
+  color: #5f5646;
+  letter-spacing: 4rpx;
+  text-align: center;
+}
+
+.rename-desc {
+  margin-top: 14rpx;
+  font-size: 22rpx;
+  color: #9a8d76;
+  letter-spacing: 2rpx;
+  text-align: center;
+}
+
+.rename-input {
+  margin-top: 32rpx;
+  height: 76rpx;
+  padding: 0 22rpx;
+  border-radius: 12rpx;
+  background: rgba(255, 255, 255, 0.72);
+  border: 2rpx solid rgba(122, 90, 36, 0.24);
+  font-size: 28rpx;
+  color: #5f5646;
+  letter-spacing: 2rpx;
+  text-align: center;
+}
+
+.rename-ph {
+  color: #b3a68e;
+  letter-spacing: 1rpx;
+}
+
+.rename-error {
+  margin-top: 16rpx;
+  font-size: 22rpx;
+  color: #a3402f;
+  text-align: center;
+}
+
+.rename-actions {
+  margin-top: 40rpx;
+  display: flex;
+  gap: 20rpx;
+}
+
+.rename-btn {
+  flex: 1;
+  height: 72rpx;
+  border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26rpx;
+  letter-spacing: 3rpx;
+}
+
+.rename-btn.ghost {
+  background: transparent;
+  border: 2rpx solid rgba(122, 90, 36, 0.35);
+  color: #7a6a50;
+}
+
+.rename-btn.primary {
+  background: #7a5a24;
+  border: 2rpx solid #7a5a24;
+  color: #fdfaf2;
+}

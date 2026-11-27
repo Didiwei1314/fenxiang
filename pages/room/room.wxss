@@ -1,0 +1,1127 @@
+/* ============ 基础 ============ */
+.room {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: #f4efe2;
+}
+
+.bg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+
+/* ============ 顶部信息栏 ============ */
+.topbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 7;
+  display: flex;
+  justify-content: space-between;
+  /* flex-start 不是 flex-end：左下多了一行「声音」胶囊，
+     用 flex-end 会把右侧的「真人/清气」一起往下拽，反而离胶囊更近 */
+  align-items: flex-start;
+  padding-left: 34rpx;
+  padding-right: 34rpx;   /* 会被 data.headerPadRight 覆盖，用来给微信胶囊让位 */
+  padding-bottom: 10rpx;
+}
+
+/* 左上：房间号 + 环境声。竖排，因为左侧从状态栏到倒计时之间只有这一条空档 */
+.top-left {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.room-no {
+  font-size: 26rpx;
+  color: #6b6051;
+  letter-spacing: 2rpx;
+  text-shadow: 0 1rpx 8rpx rgba(255, 255, 255, 0.85);
+}
+
+.top-right {
+  display: flex;
+  align-items: center;
+}
+
+/* 右上角两行：人数在上、清气在下，右对齐。
+   横排一行要占 ≈350rpx（房间号 225 + 清气 126 + 人数 171 + 喇叭 52 = 574），
+   顶栏只剩百来 rpx 的空隙，看着像挤在一起；竖排后最大宽度就是「真人 1 · 道友 7」那一行。
+
+   右对齐不用 align-items:flex-end —— 子项宽度各自包裹内容，
+   两行的「右边缘」靠的是字体末位的字距，差一两像素就看得出来。
+   这里让两个子项都撑满同宽，再用 text-align:right 对齐到同一条线。 */
+.stats {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.count {
+  font-size: 22rpx;
+  color: #857b6a;
+  letter-spacing: 1rpx;
+  text-align: right;
+  text-shadow: 0 1rpx 8rpx rgba(255, 255, 255, 0.85);
+}
+
+/* 我的清气：比「真人/道友」重一档 —— 那是房间的天气，这是我的收成。
+   数字用 serif + 深棕，扫一眼就能看出涨没涨；单位小一号，省横排空间。 */
+.qi {
+  margin-top: 2rpx;
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+}
+
+.qi-unit {
+  font-size: 19rpx;
+  color: #8a7a5c;
+  letter-spacing: 1rpx;
+  text-shadow: 0 1rpx 8rpx rgba(255, 255, 255, 0.85);
+}
+
+.qi-num {
+  margin-left: 6rpx;
+  font-size: 26rpx;
+  color: #5c4926;
+  text-shadow: 0 1rpx 8rpx rgba(255, 255, 255, 0.9);
+}
+
+/* 环境声胶囊
+   ─────────────────────────────────────────────────────────────
+   位置：左上，房间号下面。**不能放右上** —— 那是微信胶囊（··· ⊙）的地盘，
+   它是系统层画的，z-index 再高也盖不住，塞进去就是两个圆叠在一起
+   （上一版那个「音」字圆钮就是这么被压住的）。
+
+   形态：波形 + 名字 + 细箭头，三段各有分工：
+     波形       → 现在是播还是停（跳 / 不跳），点左侧整块都是播停
+     名字       → 当前音轨，暂停时也留着（不然看着像选择丢了）
+     细箭头     → 打开底部选曲 popup（catchtap，不会顺带触发播放）
+   一个按钮只做一件事，点之前就能预判结果。
+   ───────────────────────────────────────────────────────────── */
+.sound {
+  display: flex;
+  align-items: center;
+  height: 44rpx;
+  margin-top: 12rpx;
+  padding-left: 14rpx;
+  border-radius: 24rpx;
+  border: 1rpx solid rgba(140, 125, 96, 0.42);
+  background: rgba(255, 253, 246, 0.72);
+  box-shadow: 0 2rpx 10rpx rgba(120, 104, 74, 0.1);
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+/* 两个 class 各管一件事，别用 .on 一把抓：
+   has-track = 已选过音轨（暂停也在），管整颗胶囊的激活外观；
+   playing   = 此刻在响，只管波形条跳不跳。
+   这样暂停后胶囊还是那颗「有内容」的胶囊，只是左边的波不动了。 */
+.sound.has-track {
+  border-color: rgba(122, 90, 36, 0.5);
+  background: rgba(255, 251, 240, 0.92);
+}
+
+/* 三条竖线：静时保持各条原本的高低，响时才上下跳（不同周期，不然像节拍器） */
+.sound-bars {
+  width: 20rpx;
+  height: 22rpx;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.bar {
+  width: 4rpx;
+  border-radius: 2rpx;
+  background: #a2967f;
+  transform-origin: bottom center;
+}
+
+.b1 { height: 8rpx; }
+.b2 { height: 17rpx; }
+.b3 { height: 12rpx; }
+
+.sound.has-track .bar { background: #8a6a30; }
+.sound.playing .b1 { animation: eq 0.78s ease-in-out infinite; }
+.sound.playing .b2 { animation: eq 1.06s ease-in-out -0.2s infinite; }
+.sound.playing .b3 { animation: eq 0.92s ease-in-out -0.45s infinite; }
+
+@keyframes eq {
+  0%, 100% { transform: scaleY(0.35); }
+  50%      { transform: scaleY(1); }
+}
+
+.sound-name {
+  margin-left: 10rpx;
+  font-size: 22rpx;
+  line-height: 1;
+  color: #6b6051;
+  letter-spacing: 1rpx;
+}
+
+.sound.has-track .sound-name { color: #7a5a24; }
+
+/* 右侧展开区单独一块，带一条分隔线：看起来就是「这是个能展开的东西」，
+   而不是整颗胶囊随便点哪里都会换歌。
+   箭头用两条 1.5rpx 边线拼成 V，再转 45°；字符箭头（︾ / ▾）在
+   iOS 和安卓字体里粗细、倾角都不一样，渲染出来像糊了一坨。 */
+.sound-more {
+  position: relative;
+  width: 42rpx;
+  height: 100%;
+  margin-left: 8rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-left: 1rpx solid rgba(150, 136, 108, 0.22);
+  border-radius: 0 24rpx 24rpx 0;
+  transition: background 0.18s ease;
+}
+
+.sound-more::after {
+  content: '';
+  width: 9rpx;
+  height: 9rpx;
+  border-right: 1.5rpx solid #a2967f;
+  border-bottom: 1.5rpx solid #a2967f;
+  /* translate 抵消旋转后 V 形重心的偏移，让箭头和文字视觉居中 */
+  transform: translateY(-3rpx) rotate(45deg);
+  transition: transform 0.22s ease, border-color 0.18s ease;
+}
+
+.sound.has-track .sound-more::after { border-color: #8a6a30; }
+
+/* popup 展开后箭头翻上去，意思是「点这里收起」；同时给右侧区一点底色 */
+.sound.open .sound-more { background: rgba(122, 90, 36, 0.06); }
+.sound.open .sound-more::after { transform: translateY(2rpx) rotate(225deg); }
+.sound-more:active { background: rgba(122, 90, 36, 0.12); }
+
+/* ============ 环境声选曲 popup（从底部升起） ============
+   为什么不再用胶囊下面的下拉：面板贴在顶栏上，离手指太远，
+   而且小屏机上会被倒计时挤住。改成底部弹层后，
+   拇指够得到，也不用跟页面里任何元素抢位置。
+   层级：遮罩 1001 / 面板 1002 —— 高于顶栏(7)、房间主按钮(6)、
+   昨日小札(50)，更要高于悬浮导航组件（遮罩 998 / 子按钮 999 / 主按钮 1000）：
+   否则选曲面板展开时，右下角悬浮按钮会浮在面板之上，点不到面板底部。
+   轻提示(toast 1003) 留在其上，加载失败时仍看得见。 */
+.sound-sheet-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 1001;
+  background: rgba(38, 33, 26, 0.38);
+  animation: ss-mask-in 0.22s ease-out both;
+}
+
+@keyframes ss-mask-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.sound-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1002;
+  padding: 0 36rpx calc(30rpx + env(safe-area-inset-bottom));
+  border-radius: 28rpx 28rpx 0 0;
+  border-top: 1rpx solid rgba(138, 122, 92, 0.4);
+  background: linear-gradient(180deg, #fdf9ee 0%, #f5edd9 100%);
+  box-shadow: 0 -12rpx 40rpx rgba(56, 44, 28, 0.22);
+  animation: ss-up 0.28s cubic-bezier(0.22, 0.9, 0.3, 1) both;
+}
+
+@keyframes ss-up {
+  from { transform: translateY(100%); }
+  to   { transform: translateY(0); }
+}
+
+/* 顶部小横条：视觉上告诉人「这是一张可以升起的纸」 */
+.ss-handle {
+  width: 64rpx;
+  height: 8rpx;
+  margin: 16rpx auto 0;
+  border-radius: 4rpx;
+  background: rgba(140, 124, 96, 0.32);
+}
+
+.ss-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14rpx;
+  padding: 6rpx 4rpx 0;
+}
+
+.ss-title {
+  font-size: 26rpx;
+  color: #6a5b42;
+  letter-spacing: 5rpx;
+}
+
+/* × 用两条 CSS 边线拼，不用字符：字符叉号在不同字体里粗细差很多 */
+.ss-close {
+  position: relative;
+  width: 48rpx;
+  height: 48rpx;
+}
+
+.ss-close::before,
+.ss-close::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22rpx;
+  height: 1.5rpx;
+  border-radius: 2rpx;
+  background: #8a8069;
+}
+
+.ss-close::before { transform: translate(-50%, -50%) rotate(45deg); }
+.ss-close::after  { transform: translate(-50%, -50%) rotate(-45deg); }
+
+/* 每行固定 5 个：用 20% 宽而不是 justify-content:space-between，
+   这样第 6 条起自动折行后仍然严格对齐，不会把不足 5 个的一行拉散。 */
+.ss-list {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 22rpx 0 -16rpx;
+}
+
+.ss-item {
+  width: 20%;
+  margin-bottom: 16rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.ss-bubble {
+  width: 96rpx;
+  height: 96rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1rpx solid rgba(150, 136, 108, 0.34);
+  background: rgba(255, 255, 255, 0.66);
+  transition: border-width 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+/* 两层状态，别合并成一个 .on：
+   圆点 = 当前选中的音轨（暂停时也一直在，暗示「再点是续播这条」）
+   粗框 = 正在播放（只有 soundOn 时才加粗） */
+.ss-item.playing .ss-bubble {
+  border-width: 3rpx;
+  border-color: rgba(122, 90, 36, 0.88);
+  background: #fffdf6;
+  box-shadow: 0 4rpx 14rpx rgba(122, 90, 36, 0.16);
+}
+
+.ss-item:active .ss-bubble { opacity: 0.75; }
+
+.ss-name {
+  font-size: 27rpx;
+  color: #5f5646;
+}
+
+.ss-item.selected .ss-name { color: #6b5a3c; }
+.ss-item.playing .ss-name { color: #7a5a24; }
+
+/* 选中的那条下面点一点朱砂，暂停时也不消失 */
+.ss-dot {
+  width: 8rpx;
+  height: 8rpx;
+  margin-top: 12rpx;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.ss-item.selected .ss-dot { background: #8a6a30; }
+
+.ss-foot {
+  margin-top: 26rpx;
+  font-size: 20rpx;
+  color: #a89b84;
+  text-align: center;
+  letter-spacing: 1rpx;
+}
+
+/* 燃尽提醒音开关：有人是在安静场合点香的，不能强制响 */
+.ss-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 22rpx 6rpx 0;
+  padding-top: 18rpx;
+  border-top: 1rpx solid rgba(140, 124, 96, 0.18);
+}
+
+.ss-option-label {
+  font-size: 24rpx;
+  color: #6a5b42;
+  letter-spacing: 1rpx;
+}
+
+.ss-switch {
+  width: 72rpx;
+  height: 40rpx;
+  padding: 4rpx;
+  border-radius: 20rpx;
+  background: rgba(150, 136, 108, 0.28);
+  transition: background 0.18s ease;
+}
+
+.ss-switch.on { background: rgba(122, 90, 36, 0.72); }
+
+.ss-knob {
+  width: 32rpx;
+  height: 32rpx;
+  border-radius: 50%;
+  background: #fffdf6;
+  transition: transform 0.18s ease;
+}
+
+.ss-switch.on .ss-knob { transform: translateX(32rpx); }
+
+/* ============ 倒计时 ============ */
+.timer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 13.5%;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.timer-num {
+  font-size: 92rpx;
+  line-height: 1;
+  color: #403a2f;
+  letter-spacing: 6rpx;
+  text-shadow: 0 2rpx 24rpx rgba(255, 255, 255, 0.95), 0 0 40rpx rgba(255, 255, 255, 0.7);
+}
+
+.timer-label {
+  margin-top: 12rpx;
+  font-size: 20rpx;
+  color: #8a8069;
+  letter-spacing: 8rpx;
+  /* letter-spacing 在最后一个字后面也留一份空隙，居中时整体偏左 4rpx，用负 margin 抵掉 */
+  margin-right: -8rpx;
+}
+
+/* ============ 香型 ============ */
+.types {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 22.5%;
+  z-index: 6;
+  display: flex;
+  justify-content: center;
+}
+
+.type {
+  width: 176rpx;
+  padding: 12rpx 0 14rpx;
+  margin: 0 9rpx;
+  border-radius: 14rpx;
+  background: rgba(255, 253, 245, 0.9);
+  border: 1rpx solid rgba(150, 136, 108, 0.16);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: all 0.18s ease;
+}
+
+.type.on {
+  background: rgba(255, 253, 245, 0.95);
+  border-color: rgba(120, 104, 74, 0.55);
+  box-shadow: 0 6rpx 20rpx rgba(120, 104, 74, 0.14);
+}
+
+.type-name {
+  font-size: 25rpx;
+  color: #4d4639;
+  letter-spacing: 2rpx;
+}
+
+.type-min {
+  margin-top: 4rpx;
+  font-size: 18rpx;
+  color: #938972;
+}
+
+/* 清气数值嵌在时长后面同一行（「45 分 · 清气 180」≈143rpx，卡片宽 176rpx）。
+   为什么不另起一行：多加一行卡片会高 38rpx，底边会压到主按钮上 —— 22.5% + 120rpx > 29.5%。
+   用金棕色把它从「时长」里挑出来，是收益还是承诺一眼能分。 */
+.type-qi {
+  font-size: 18rpx;
+  color: #7a5a24;
+  letter-spacing: 1rpx;
+}
+
+/* ============ 主按钮 ============ */
+.main-btn {
+  position: absolute;
+  left: 50%;
+  top: 29.5%;
+  z-index: 6;
+  transform: translateX(-50%);
+  padding: 16rpx 54rpx 18rpx;
+  border-radius: 44rpx;
+  background: linear-gradient(180deg, #fdfaf2 0%, #f2e9d4 100%);
+  border: 1rpx solid rgba(138, 122, 92, 0.42);
+  box-shadow: 0 10rpx 26rpx rgba(120, 104, 74, 0.15), inset 0 1rpx 0 rgba(255, 255, 255, 0.9);
+  font-size: 27rpx;
+  color: #4d4639;
+  letter-spacing: 3rpx;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.main-btn:active {
+  transform: translateX(-50%) scale(0.96);
+  box-shadow: 0 4rpx 12rpx rgba(120, 104, 74, 0.18);
+}
+
+.main-btn.burning {
+  /* 焚香中这里不是按钮，是一行状态：香自己在烧，人可以去锁屏。
+     所以去掉胶囊底、边框和按下效果，并让点击穿透 ——
+     否则它看起来仍像个「该点一下」的东西，点了又什么都没有。 */
+  padding: 10rpx 0;
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  font-size: 26rpx;
+  letter-spacing: 2rpx;
+  color: #574f40;
+  /* 落在窗格与竹影上，薄薄的白晕托一层，不然灰字会跟着窗棂的线一起糊掉 */
+  text-shadow: 0 0 12rpx rgba(253, 250, 242, 1), 0 0 6rpx rgba(255, 255, 255, 0.95), 0 1rpx 4rpx rgba(255, 255, 255, 0.9);
+  pointer-events: none;
+}
+
+.main-btn.done {
+  background: linear-gradient(180deg, #fdfaf2 0%, #f2e9d4 100%);
+}
+
+/* ============ 香炉 ============ */
+/* 内部统一用 230 x 186 的坐标系作画，再由 .censer 整体缩放到实际大小。
+   这样改大小只动一个 scale，线香 / 香头 / 青烟的比例自动跟着走。 */
+.censer {
+  position: absolute;
+  left: 50%;
+  bottom: 39.9%; /* 底边落在条案桌面正中（背景图 bg-1 桌面带 59.1%~60.1%） */
+  z-index: 4;
+  width: 230rpx;
+  height: 186rpx;
+  /* 0.38：新背景房间更远、条案只有画宽 46.5%（旧图 68.6%），
+     香炉按桌面比例缩到原来的约 0.68 倍，略放大一点保住「看得清」 */
+  transform: translateX(-50%) scale(0.38);
+  transform-origin: bottom center;
+}
+
+.censer-img {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 230rpx;
+  height: 186rpx;
+  z-index: 3;
+}
+
+/* 炉底投影：贴着桌面，让香炉「坐」下去 */
+.censer-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: -24rpx;
+  width: 208rpx;
+  height: 52rpx;
+  margin-left: -104rpx;
+  border-radius: 50%;
+  background: rgba(74, 54, 38, 0.46);
+  filter: blur(17rpx);
+  z-index: 2;
+}
+
+/* 线香：底端固定在香灰面，向上生长 */
+.stick-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: 144rpx; /* 正好落在香灰面，不越过炉沿 */
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* 线香：外层裁剪盒的高度随剩余时间缩短，内层图片恒定满长。
+   好处：变的是 <view> 的 height，<image src> 永远不动 → 不会重新解码。
+   同时「从顶端烧下去」在视觉上比整体压扁更真实。 */
+.stick-clip {
+  width: 17rpx;
+  height: 285rpx;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  transition: height 0.5s linear;
+}
+
+.stick {
+  display: block;
+  width: 17rpx;
+  height: 285rpx;
+  flex: none;
+}
+
+/* 香头：点燃后才亮，呼吸闪烁 */
+.ember {
+  width: 18rpx;
+  height: 18rpx;
+  border-radius: 50%;
+  margin-bottom: -8rpx;
+  background: transparent;
+  z-index: 3;
+}
+
+.ember.on {
+  background: radial-gradient(circle, #ffb877 0%, #e2582b 42%, rgba(226, 88, 43, 0) 74%);
+  animation: breath 2.4s ease-in-out infinite;
+}
+
+@keyframes breath {
+  0%, 100% { opacity: 0.55; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+/* 青烟
+   ─────────────────────────────────────────────────────────────
+   四条约束，少一条就不像烟：
+
+   ① **是青烟，不是黑烟。** 第一版是 rgba(140,137,122) 暖灰，压在米黄纸上
+      就是一道脏印子。现在是冷青（hue ≈ 190），最浓处 alpha .62，
+      合成到纸上约 (156,180,180) —— 淡墨感的青灰，不会发黑。
+
+   ② **摆动靠「倾」，不靠「平移」。** 这是最关键的一条。烟柱本身很高，
+      绕香头转 10° 顶端就能扫出 30rpx，而平移 30rpx 看起来只是整体挪位。
+      所以 transform-origin 必须在 bottom center，rotate 是主摇摆，
+      translate3d 只做几 rpx 的漂移。
+
+   ③ **要先摊开，再散尽。** 20% 行程就 scaleX≈1，之后一路张到 3.9。
+      只升不张的话，飘到顶上还是一根细线，像面条不像烟。
+
+   ④ **不能糊成一团。** 六条分四档模糊（4 / 5 / 7 / 10rpx），宽 9~20rpx、
+      高 110~236rpx，互相同相时才不会并成一片。整个 .censer 还会缩到 0.38，
+      实际模糊只有 1.7~3.8rpx。
+
+   参考稿里那层 SVG 湍流（feTurbulence + feDisplacementMap）**小程序用不了**
+   —— WXML 没有 <svg>，WXSS 的 filter 只认 blur/brightness 这类基础函数，
+   url(#id) 会被直接丢弃。所以不规则边缘改用「六条不同宽度/高度/模糊叠加」
+   来等效：单条看是模糊的椭圆，六条错相位叠起来，轮廓就毛了。
+
+   高度：烟根到「焚香中」那行字之间只有约 470rpx 净空（按 .smoke 内部坐标），
+   升到 264rpx 已经留了余量，再高会顶到按钮。
+   ───────────────────────────────────────────────────────────── */
+.smoke {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% - 16rpx); /* 下沉，让烟根藏进香头与香杆之后 */
+  width: 150rpx;
+  height: 360rpx;
+  /* 香炉整体缩到 0.38 后，烟只有原来三分之二粗，几乎看不见；
+     这里反向放大 1.35 倍（以烟根为原点），让青烟在新尺寸下仍然可辨。 */
+  transform: translateX(-50%) scale(1.35);
+  transform-origin: bottom center;
+  pointer-events: none;
+  /* 点香那一刻不要「啪」地冒出来，淡入 0.8 秒 */
+  animation: smoke-in .8s ease-out both;
+}
+
+@keyframes smoke-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.wisp {
+  position: absolute;
+  bottom: -6rpx;
+  left: 50%;
+  width: 14rpx;
+  height: 200rpx;
+  margin-left: -7rpx;
+  /* 椭圆截面：两头收尖，不是一根等腰的柱子。
+     blur 之后它才是「一缕」，否则就是个圆角矩形。 */
+  border-radius: 50%;
+  background: linear-gradient(
+    to top,
+    rgba(104, 146, 156, 0.62) 0%,
+    rgba(126, 166, 174, 0.40) 30%,
+    rgba(152, 188, 192, 0.16) 66%,
+    rgba(176, 204, 206, 0) 100%
+  );
+  filter: blur(6rpx);
+  opacity: 0;
+  /* ★ 支点必须在香头：rotate 才是「倾」，否则绕自身中心转就成了跷跷板 */
+  transform-origin: bottom center;
+  will-change: transform, opacity;
+}
+
+/* 两条不同的轨迹：curlL 先左后右，curlR 先右后左。
+   位移写最前面（T·R·S），rotate/scale 只影响自身形状，不改路径 ——
+   顺序写反的话烟会绕着原点甩圈，看着像水草。
+   前 20% 就摊到近乎原宽，40% 之后主要靠 rotate 摆、scaleX 继续张。 */
+@keyframes curlL {
+  0%   { opacity: 0;    transform: translate3d(0, 8rpx, 0) rotate(-2deg) scaleX(.45) scaleY(.55); }
+  9%   { opacity: .60; }
+  20%  { transform: translate3d(-3rpx, -30rpx, 0) rotate(7deg) scaleX(.95) scaleY(.95); }
+  40%  { opacity: .45;  transform: translate3d(2rpx, -84rpx, 0) rotate(-10deg) scaleX(1.55) scaleY(1.04); }
+  60%  { opacity: .30;  transform: translate3d(-4rpx, -142rpx, 0) rotate(11deg) scaleX(2.3) scaleY(1.1); }
+  80%  { opacity: .14;  transform: translate3d(3rpx, -206rpx, 0) rotate(-9deg) scaleX(3.2) scaleY(1.16); }
+  92%  { opacity: .04; }
+  100% { opacity: 0;    transform: translate3d(-2rpx, -264rpx, 0) rotate(6deg) scaleX(3.9) scaleY(1.2); }
+}
+
+@keyframes curlR {
+  0%   { opacity: 0;    transform: translate3d(0, 8rpx, 0) rotate(2deg) scaleX(.45) scaleY(.55); }
+  9%   { opacity: .56; }
+  20%  { transform: translate3d(3rpx, -32rpx, 0) rotate(-7deg) scaleX(.92) scaleY(.95); }
+  40%  { opacity: .43;  transform: translate3d(-2rpx, -88rpx, 0) rotate(10deg) scaleX(1.5) scaleY(1.04); }
+  60%  { opacity: .28;  transform: translate3d(4rpx, -146rpx, 0) rotate(-11deg) scaleX(2.25) scaleY(1.1); }
+  80%  { opacity: .13;  transform: translate3d(-3rpx, -210rpx, 0) rotate(9deg) scaleX(3.15) scaleY(1.16); }
+  92%  { opacity: .04; }
+  100% { opacity: 0;    transform: translate3d(2rpx, -268rpx, 0) rotate(-6deg) scaleX(3.85) scaleY(1.2); }
+}
+
+/* 常驻底烟：保证任何一帧都不出现「无烟」的空档。
+   它只做小幅呼吸，不往上走 —— 否则六条一起上升，中途会有一瞬间全空。 */
+.w0 {
+  width: 20rpx;
+  height: 110rpx;
+  margin-left: -10rpx;
+  filter: blur(7rpx);
+  opacity: .55;
+  animation: wisp-sway 4.6s ease-in-out infinite;
+}
+
+@keyframes wisp-sway {
+  0%, 100% { transform: translateX(-2rpx) rotate(-2.5deg) scaleX(.92); opacity: .50; }
+  50%      { transform: translateX(3rpx) rotate(2.5deg) scaleX(1.1); opacity: .66; }
+}
+
+/* 六条分四档：4rpx 最锐（近、细）、5~7rpx 主体、10rpx 最虚（远、粗）。
+   负 delay 让一进页面烟就已经在飘，而不是从零开始一条条冒出来。 */
+.w1 { width: 15rpx; height: 208rpx; margin-left: -7.5rpx; filter: blur(5rpx);  animation: curlL 7s   ease-in-out infinite; }
+.w2 { width: 12rpx; height: 168rpx; margin-left: -6rpx;   filter: blur(9rpx);  animation: curlR 7.6s ease-in-out -1.7s infinite; }
+.w3 { width: 10rpx; height: 236rpx; margin-left: -5rpx;   filter: blur(4rpx);  animation: curlL 8.2s ease-in-out -3.2s infinite; }
+.w4 { width: 13rpx; height: 148rpx; margin-left: -6.5rpx; filter: blur(10rpx); animation: curlR 6.8s ease-in-out -4.5s infinite; }
+.w5 { width: 9rpx;  height: 190rpx; margin-left: -4.5rpx; filter: blur(6rpx);  animation: curlL 7.4s ease-in-out -5.9s infinite; }
+
+/* ============ 坐席区（四层 × 三排） ============ */
+/* 层叠顺序：坐垫(1) < 光环(2) < 人物(3) < 名字/状态/徽章(4)
+   入场动画只挂在「层」上，不挂在每个席位上：
+   层节点不会被列表更新重建，class 也只在首帧切一次，
+   所以无论后面怎么更新文字，淡入都不会重播。
+
+   布局：三个层都是满屏透明容器，每个 slot 用 left/top 直接定位到屏幕坐标，
+   这样坐席和背景（scaleToFill，特征位置也是百分比）永远对得上。 */
+.layer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+}
+
+/* 四层的 z-index 必须在所有可点元素之下：
+   层是铺满整屏的透明容器，同级的后渲染节点会把点击吃掉
+   （之前层只有底部 30% 高，所以没暴露；铺满后必须让开）。 */
+.mats { z-index: 0; }
+.deco { z-index: 1; }
+.crowd { z-index: 2; }
+.labels { z-index: 3; }
+
+/* 人物与名字晚一拍淡入：垫子先到位，再上人，最后上名字 */
+.deco,
+.crowd {
+  opacity: 0;
+  transition: opacity 520ms ease-out 160ms;
+}
+.labels {
+  opacity: 0;
+  transition: opacity 520ms ease-out 360ms;
+}
+.deco.in,
+.crowd.in,
+.labels.in {
+  opacity: 1;
+}
+
+/* 一个席位：宽 33.33%（三列），高 0 ——
+   高度为 0 时 top 就是「坐垫底边」，人物、光环、名字都从这条线往上长。
+   不用 height:50% 那套，是因为三排的高度各不相同，一条基线更好算。 */
+.slot {
+  position: absolute;
+  width: 33.33%;
+  height: 0;
+}
+
+/* ---- 三排三档尺寸（近大远小） ----
+   以「基准屏高 1334rpx」写好人形边长 a = 120 / 150 / 196（远 / 中 / 近），
+   再用 vh 表达（a rpx ≈ a×0.075vh）。为什么不用 rpx：
+   背景是 scaleToFill，桌面线永远在 60.1% 屏高；人物若用 rpx 只随屏宽缩放，
+   换到更高的屏上就会显得更小、离桌子更远。vh 和背景同步，任何机型上
+   「远排头顶刚在桌面下」都成立。
+
+   所有相对偏移都按同一个系数从 a 推出来，改 a 只改这一组：
+     坐垫 0.78a × 0.48a      人物底 0.24a      光环 1.08a（底 0.20a）
+     徽章 0.19a（底 0.98a）   道标 0.16a（底 0.94a）   名字底 1.26a
+   名字/状态字号用 rpx 固定（26 / 20），三排同字号 —— 文字不随排次缩放。
+
+   远排 120 是上限：名字条要落在「桌面下沿 60.1%」与「香炉底 59.6%」之间那条缝里，
+   再高 1% 白带就会横切桌面（桌面很宽，切一条最刺眼）。中排/近排还能更大，
+   是因为它们的名字只压到后排的腿，不碰任何器物。
+   三排的 top 与两两间距是算出来的，见 room.js 的 ROW_LAYOUT 注释。 */
+
+/* 位置与层级：三档共用 */
+.mat,
+.avatar,
+.halo,
+.medal,
+.npc-mark,
+.self-mark {
+  position: absolute;
+  left: 50%;
+}
+
+/* 暂离：人不在，但位置还给他留着 —— 画淡一点。
+   不换成道友（那会让人「被一个陌生人顶掉」），也不赶出房间
+   （只有真有真人需要这个槽位时才挤掉，见云函数 room.claimSeat）。 */
+.slot.away .avatar {
+  opacity: 0.42;
+}
+
+.mat { bottom: 0; }
+
+.halo {
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 238, 186, 0.95) 0%, rgba(255, 238, 186, 0.35) 46%, rgba(255, 238, 186, 0) 70%);
+}
+
+.medal {
+  z-index: 2;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.medal.gold {
+  background: radial-gradient(circle at 32% 28%, #ffeeb4 0%, #d3a94e 70%, #b8892f 100%);
+  box-shadow: 0 0 10rpx rgba(205, 168, 80, 0.75);
+}
+
+.medal.silver {
+  background: radial-gradient(circle at 32% 28%, #fbfbfb 0%, #b9bdc7 70%, #969ba6 100%);
+  box-shadow: 0 0 8rpx rgba(160, 165, 175, 0.6);
+}
+
+.medal.bronze {
+  background: radial-gradient(circle at 32% 28%, #eecba4 0%, #b47c46 70%, #8d5a2c 100%);
+  box-shadow: 0 0 8rpx rgba(150, 100, 55, 0.55);
+}
+
+.leaf {
+  background: rgba(58, 68, 48, 0.62);
+  border-radius: 0 100% 0 100%;
+  transform: rotate(-28deg);
+}
+
+/* 系统道友标识：字号固定 12rpx（不随排次缩放），用 flex 居中；
+   不写死 line-height —— 三档圆径不同，写死会偏上。 */
+.npc-mark {
+  z-index: 2;
+  border-radius: 50%;
+  background: rgba(122, 108, 82, 0.9);
+  color: #fbf7ec;
+  font-size: 12rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 自己的标识：一枚朱红小印，位置和尺寸与「道」完全相同。
+   同一席只可能是其中一种（真人不可能是道友），所以不需要另找地方，
+   也不会和左上角的金银铜徽章打架 —— 一个在左上一个在右上，本来就是对。
+   形状故意做成方印而不是圆点：圆点会和 7 个「道」在余光里归成一类，
+   只有颜色差，扫视时仍要逐个辨认；方印一眼就是"另一种东西"。
+   颜色选朱红：房间是米黄 + 墨绿，朱砂是这个色系里唯一的暖色重点。 */
+.self-mark {
+  z-index: 2;
+  border-radius: 3rpx;
+  background: rgba(166, 62, 40, 0.92);
+  color: #fdf6ea;
+  font-size: 12rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 深色人像或深色坐垫上会糊，一圈极淡暖白托住边界 */
+  box-shadow: 0 0 0 1rpx rgba(255, 248, 236, 0.6);
+}
+
+/* 名字与状态：一行，飘在人物头顶（"名字 · 12:30"）。
+   为什么必须一行：三排要占的地面只有 380rpx 左右，
+   两行名字会比一行多占 11rpx/排，三排下来就少放 30rpx，
+   换算成人形是小 10% —— 一行是为了把人放大。 */
+.label {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  white-space: nowrap;
+  z-index: 1;
+}
+
+/* 名字与时间一律整字显示：不设 max-width、不 overflow hidden、不要 ellipsis。
+   宽度够的依据：最长的四字名 26×4=104 + 点 27 + 时间 20×5×0.55≈55 → 约 190rpx，
+   不到一列（250rpx）的 80%。flex:0 0 auto 防止 flex 收缩把字压出省略号。
+
+   可读性靠「四向白描边 + 柔光」，不用底框：
+   三排挤在一起时，名字必然压到后排的衣服、也会压到条案的桌腿，
+   试过白底带（透明 0.9 / 0.62 都试过）—— 三条带子连成一片，像给桌子贴了胶带。
+   四向描边让字在任何底色上都清楚，却不会在画面上留下任何矩形。 */
+.name {
+  flex: 0 0 auto;
+  font-size: 26rpx;
+  color: #3a3428;
+  line-height: 1.05;
+  letter-spacing: 1rpx;
+  text-shadow:
+    -1.5rpx -1.5rpx 0 rgba(255, 253, 247, 0.96),
+     1.5rpx -1.5rpx 0 rgba(255, 253, 247, 0.96),
+    -1.5rpx  1.5rpx 0 rgba(255, 253, 247, 0.96),
+     1.5rpx  1.5rpx 0 rgba(255, 253, 247, 0.96),
+     0 0 7rpx rgba(255, 253, 247, 0.9);
+}
+
+.dot {
+  flex: 0 0 auto;
+  margin: 0 6rpx;
+  font-size: 17rpx;
+  color: #a99d86;
+  text-shadow:
+    -1.5rpx -1.5rpx 0 rgba(255, 253, 247, 0.96),
+     1.5rpx -1.5rpx 0 rgba(255, 253, 247, 0.96),
+    -1.5rpx  1.5rpx 0 rgba(255, 253, 247, 0.96),
+     1.5rpx  1.5rpx 0 rgba(255, 253, 247, 0.96);
+}
+
+.tag {
+  flex: 0 0 auto;
+  font-size: 20rpx;
+  line-height: 1.05;
+  color: #524a3c;
+  letter-spacing: 0;
+  text-shadow:
+    -1.5rpx -1.5rpx 0 rgba(255, 253, 247, 0.96),
+     1.5rpx -1.5rpx 0 rgba(255, 253, 247, 0.96),
+    -1.5rpx  1.5rpx 0 rgba(255, 253, 247, 0.96),
+     1.5rpx  1.5rpx 0 rgba(255, 253, 247, 0.96),
+     0 0 7rpx rgba(255, 253, 247, 0.9);
+}
+
+/* ---- 远排 a=120（= 9.00vh）---- */
+.slot.r0 .mat      { width: 7.02vh;  height: 4.32vh;  margin-left: -3.51vh; }
+.slot.r0 .avatar   { width: 9.00vh;  height: 9.00vh;  bottom: 2.16vh; margin-left: -4.50vh; }
+.slot.r0 .halo     { width: 9.72vh;  height: 9.72vh;  bottom: 1.80vh; margin-left: -4.86vh; }
+.slot.r0 .medal    { width: 1.71vh;  height: 1.71vh;  bottom: 8.81vh; margin-left: -2.97vh; }
+.slot.r0 .npc-mark,
+.slot.r0 .self-mark { width: 1.44vh;  height: 1.44vh;  bottom: 8.45vh; margin-left: 2.70vh; }
+.slot.r0 .label    { bottom: 11.33vh; }
+.slot.r0 .leaf     { width: 0.67vh;  height: 0.67vh; }
+
+/* ---- 中排 a=150（= 11.24vh）---- */
+.slot.r1 .mat      { width: 8.77vh;  height: 5.40vh;  margin-left: -4.38vh; }
+.slot.r1 .avatar   { width: 11.24vh; height: 11.24vh; bottom: 2.70vh; margin-left: -5.62vh; }
+.slot.r1 .halo     { width: 12.14vh; height: 12.14vh; bottom: 2.25vh; margin-left: -6.07vh; }
+.slot.r1 .medal    { width: 2.14vh;  height: 2.14vh;  bottom: 11.02vh; margin-left: -3.71vh; }
+.slot.r1 .npc-mark,
+.slot.r1 .self-mark { width: 1.80vh;  height: 1.80vh;  bottom: 10.57vh; margin-left: 3.37vh; }
+.slot.r1 .label    { bottom: 14.17vh; }
+.slot.r1 .leaf     { width: 0.84vh;  height: 0.84vh; }
+
+/* ---- 近排 a=196（= 14.69vh）---- */
+.slot.r2 .mat      { width: 11.46vh; height: 7.05vh;  margin-left: -5.73vh; }
+.slot.r2 .avatar   { width: 14.69vh; height: 14.69vh; bottom: 3.52vh; margin-left: -7.35vh; }
+.slot.r2 .halo     { width: 15.87vh; height: 15.87vh; bottom: 2.94vh; margin-left: -7.93vh; }
+.slot.r2 .medal    { width: 2.79vh;  height: 2.79vh;  bottom: 14.40vh; margin-left: -4.85vh; }
+.slot.r2 .npc-mark,
+.slot.r2 .self-mark { width: 2.35vh;  height: 2.35vh;  bottom: 13.81vh; margin-left: 4.41vh; }
+.slot.r2 .label    { bottom: 18.51vh; }
+.slot.r2 .leaf     { width: 1.10vh;  height: 1.10vh; }
+
+/* 房间空着时的兜底文案 */
+.seats-empty {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 10%;
+  z-index: 2;
+  text-align: center;
+  font-size: 24rpx;
+  color: #8a8069;
+  letter-spacing: 2rpx;
+}
+
+/* ============ 轻提示 ============
+   永远在最上层：选曲面板(z-index 1002) 展开时也可能出加载失败提示，
+   层级低了就被面板盖住看不见。pointer-events: none，不拦任何点击。 */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 32%;
+  z-index: 1003;
+  max-width: 520rpx;
+  padding: 16rpx 34rpx;
+  border-radius: 40rpx;
+  background: rgba(52, 46, 36, 0.82);
+  color: #fbf6ea;
+  font-size: 24rpx;
+  letter-spacing: 1rpx;
+  text-align: center;
+  opacity: 0;
+  transform: translateX(-50%) translateY(12rpx);
+  transition: all 0.24s ease;
+  pointer-events: none;
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* ============ 小札卷轴 ============ */
+.mask {
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  background: rgba(38, 33, 26, 0.42);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.mask.show {
+  opacity: 1;
+}
+
+.paper {
+  position: relative;
+  width: 620rpx;
+  padding: 54rpx 46rpx 40rpx;
+  background: linear-gradient(180deg, #fbf6e8 0%, #f6efdd 100%);
+  border-radius: 6rpx;
+  box-shadow: 0 24rpx 60rpx rgba(40, 34, 24, 0.3);
+}
+
+.paper-top,
+.paper-bottom {
+  position: absolute;
+  left: -10rpx;
+  right: -10rpx;
+  height: 16rpx;
+  background: linear-gradient(180deg, #8a6a45, #6d5133);
+  border-radius: 8rpx;
+}
+
+.paper-top { top: -8rpx; }
+.paper-bottom { bottom: -8rpx; }
+
+.paper-title {
+  font-size: 32rpx;
+  color: #4a4033;
+  letter-spacing: 6rpx;
+  text-align: center;
+}
+
+.paper-rule {
+  height: 1rpx;
+  margin: 20rpx 0 26rpx;
+  background: linear-gradient(90deg, rgba(140, 124, 96, 0) 0%, rgba(140, 124, 96, 0.5) 50%, rgba(140, 124, 96, 0) 100%);
+}
+
+.paper-rule.short {
+  margin: 26rpx 90rpx 20rpx;
+}
+
+.paper-line {
+  font-size: 25rpx;
+  line-height: 1.95;
+  color: #564b3b;
+  letter-spacing: 0.5rpx;
+}
+
+.paper-word {
+  margin-top: 22rpx;
+  padding-top: 20rpx;
+  border-top: 1rpx dashed rgba(140, 124, 96, 0.35);
+  font-size: 24rpx;
+  line-height: 1.8;
+  color: #7a6e5a;
+}
+
+.paper-footer {
+  font-size: 22rpx;
+  color: #9b8f78;
+  text-align: center;
+  letter-spacing: 2rpx;
+}
+
+/* 规则小注：用最小的字、最淡的颜色，但必须写出来。
+   没有这句，金银铜徽章就是三个不知从哪来的圆圈。 */
+.paper-note {
+  margin-top: 16rpx;
+  font-size: 21rpx;
+  color: #9b8f78;
+  text-align: center;
+  letter-spacing: 1rpx;
+}
+
+.paper-btn {
+  margin: 34rpx auto 0;
+  width: 220rpx;
+  padding: 14rpx 0;
+  text-align: center;
+  font-size: 26rpx;
+  color: #f8f3e6;
+  letter-spacing: 3rpx;
+  background: #7c6a4e;
+  border-radius: 40rpx;
+}
+
+.paper-btn:active {
+  opacity: 0.85;
+}

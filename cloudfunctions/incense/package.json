@@ -1,0 +1,9 @@
+{
+  "name": "incense",
+  "version": "1.0.0",
+  "description": "点香 / 收香 / 清气结算",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

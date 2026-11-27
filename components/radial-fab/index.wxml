@@ -1,0 +1,44 @@
+<!-- 悬浮快捷导航：
+     ① 只有一个入口：只有主按钮（图标 + 名字），点一下直接进，没有遮罩和子按钮。
+     ② 多个入口：主按钮 + 号，展开后子按钮沿圆弧弹出。
+     遮罩 z-index 998、主按钮 1000、子按钮 999；catchtouchmove 挡住滚动穿透。 -->
+<view class="rf-root">
+  <!-- 多入口才需要遮罩 -->
+  <view
+    class="rf-mask {{open ? 'show' : ''}}"
+    wx:if="{{!single && open}}"
+    bindtap="close"
+    catchtouchmove="noop"
+    aria-label="收起导航"
+  ></view>
+
+  <!-- 子按钮：只在多入口展开时出现；坐标由 JS 算好内联进 style -->
+  <view
+    class="rf-item {{current === item.key ? 'current' : ''}} {{open ? 'open' : ''}}"
+    wx:for="{{nodes}}"
+    wx:if="{{!single}}"
+    wx:key="key"
+    data-i="{{index}}"
+    style="transform:{{open ? 'translate(' + item.x + 'rpx,' + item.y + 'rpx) scale(1)' : 'translate(0,0) scale(0.5)'}};opacity:{{open ? 1 : 0}};transition-delay:{{open ? item.delayOpen : item.delayClose}}ms;"
+    bindtap="onPick"
+    aria-label="{{item.label}}"
+  >
+    <image wx:if="{{item.iconSrc}}" class="rf-ico-img" src="{{item.iconSrc}}" mode="aspectFit"></image>
+    <view wx:else class="rf-ico serif">{{item.icon}}</view>
+    <text class="rf-label">{{item.label}}</text>
+  </view>
+
+  <!-- 主按钮：单入口时是「图标 + 名字」直达；多入口时是 + 号，展开后转 45° 成 × -->
+  <view
+    class="rf-main {{single ? 'single' : ''}} {{open ? 'open' : ''}}"
+    bindtap="onMainTap"
+    aria-label="{{single ? '进入' : (open ? '收起导航' : '展开导航')}}"
+  >
+    <block wx:if="{{single}}">
+      <image wx:if="{{mainIcon}}" class="rf-main-ico" src="{{mainIcon}}" mode="aspectFit"></image>
+      <view wx:else class="rf-main-glyph serif">{{mainGlyph}}</view>
+      <text class="rf-main-name">{{nodes[0].label}}</text>
+    </block>
+    <view wx:else class="rf-plus"><view class="rf-bar h"></view><view class="rf-bar v"></view></view>
+  </view>
+</view>

@@ -1,0 +1,8 @@
+{
+  "navigationStyle": "custom",
+  "disableScroll": true,
+  "backgroundColor": "#f4efe2",
+  "usingComponents": {
+    "radial-fab": "../../components/radial-fab/index"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "openapi": []
+  },
+  "timeout": 60,
+  "triggers": [
+    {
+      "name": "dailySettle",
+      "type": "timer",
+      "config": "0 5 0 * * * *"
+    },
+    {
+      "name": "dailySettleRetry",
+      "type": "timer",
+      "config": "0 5 1 * * * *"
+    }
+  ]
+}

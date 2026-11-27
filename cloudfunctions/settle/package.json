@@ -1,0 +1,9 @@
+{
+  "name": "settle",
+  "version": "1.0.0",
+  "description": "昨日小札 / 每日冻结（定时触发器见 config.json）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

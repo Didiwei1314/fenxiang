@@ -1,0 +1,17 @@
+# 依赖（云函数各自独立安装，每个约 80MB）
+node_modules/
+
+# 微信开发者工具的个人配置（含本机路径与本地开关）
+project.private.config.json
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# 日志与临时产物
+*.log
+npm-debug.log*
+tools/_e2e-debug.js

@@ -1,0 +1,96 @@
+<!-- 静态图地址统一走 utils/asset.wxs（云存储 fileID） -->
+<wxs module="asset" src="../../utils/asset.wxs"></wxs>
+
+<view class="mine">
+  <image class="bg" src="{{asset.file('bg.jpg')}}" mode="scaleToFill" />
+
+  <view class="mine-top" style="padding-top:{{statusBarHeight + 16}}px">
+    <!-- 返回做成有底色的胶囊按钮：原来右上角一行浅色小字太隐蔽，等于没有 -->
+    <view class="mine-back" bindtap="backToRoom" hover-class="mine-back-hover" aria-label="返回竹舍">
+      <view class="mine-back-arrow"></view>
+      <text class="serif">竹舍</text>
+    </view>
+    
+  </view>
+
+  <view class="mine-body">
+    <!-- 头像竹影 + 名字（花名可改，点旁边的小「改」） -->
+    <view class="profile">
+      <view class="avatar serif">竹</view>
+      <view class="profile-name-row">
+        <text class="profile-name serif">{{name}}</text>
+        <view class="name-edit" bindtap="openRename" hover-class="name-edit-hover" aria-label="修改花名">改</view>
+      </view>
+      <text class="profile-sub">第 {{roomNo}} 间 · 静坐中人</text>
+    </view>
+
+    <!-- 清气：自己的实时数 + 昨日入账 -->
+    <view class="stats-card">
+      <view class="stat">
+        <text class="stat-num serif">{{qi}}</text>
+        <text class="stat-label">当前清气</text>
+      </view>
+      <view class="stat-divider"></view>
+      <view class="stat">
+        <text class="stat-num serif">{{totalQi}}</text>
+        <text class="stat-label">累计清气</text>
+      </view>
+    </view>
+
+    <!-- 静坐统计：字段都来自 getReport 的昨日快照，云端/本地同一套口径 -->
+    <view class="stats-grid">
+      <view class="grid-cell">
+        <text class="grid-num serif">{{todayMinutes}}</text>
+        <text class="grid-unit">分</text>
+        <text class="grid-label">今日静坐</text>
+      </view>
+      <view class="grid-cell">
+        <text class="grid-num serif">{{yesterdayMinutes}}</text>
+        <text class="grid-unit">分</text>
+        <text class="grid-label">昨日静坐</text>
+      </view>
+      <view class="grid-cell">
+        <text class="grid-num serif">{{sticks}}</text>
+        <text class="grid-unit">炷</text>
+        <text class="grid-label">昨夜焚香</text>
+      </view>
+    </view>
+
+    <!-- 昨日小札摘要：有就显示，没有不占地方 -->
+    <view class="report-card" wx:if="{{report}}">
+      <view class="report-head">
+        <text class="report-title serif">昨日小札</text>
+        <text class="report-rank serif" wx:if="{{rank}}">第 {{rank}} 席 · 共 {{seatCount}} 人</text>
+      </view>
+      <view class="report-line" wx:if="{{report.text}}">{{report.text}}</view>
+    </view>
+  </view>
+
+  <!-- 底部文案：原来放在 body 中间会压在背景的桌子上，移到页面最下方避开 -->
+  <view class="hint serif">一炷一炷，日子就有了形状</view>
+
+  <!-- 改花名：居中卡片，跟声音 popup 同一套纸色，遮罩掐掉滚动穿透 -->
+  <view class="rename-mask" wx:if="{{renameOpen}}" bindtap="closeRename" catchtouchmove="noop">
+    <view class="rename-card" catchtap="noop">
+      <text class="rename-title serif">取个花名</text>
+      <text class="rename-desc">会显示在竹舍里，别人也看得见</text>
+      <input class="rename-input serif"
+             value="{{draftName}}"
+             maxlength="12"
+             placeholder="两个字起，最多十二字"
+             placeholder-class="rename-ph"
+             focus="{{renameOpen}}"
+             confirm-type="done"
+             bindinput="onNameInput"
+             bindconfirm="submitRename" />
+      <text class="rename-error" wx:if="{{renameError}}">{{renameError}}</text>
+      <view class="rename-actions">
+        <view class="rename-btn ghost" bindtap="closeRename">再想想</view>
+        <view class="rename-btn primary" bindtap="submitRename">定下来</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 悬浮导航：当前页 = mine，入口指向竹舍（回主页） -->
+  <radial-fab items="{{navItems}}" current="mine" />
+</view>

@@ -1,0 +1,6 @@
+{
+  "navigationStyle": "custom",
+  "usingComponents": {
+    "radial-fab": "../../components/radial-fab/index"
+  }
+}

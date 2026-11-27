@@ -1,0 +1,30 @@
+{
+  "setting": {
+    "es6": true,
+    "postcss": true,
+    "minified": true,
+    "uglifyFileName": false,
+    "enhance": true,
+    "packNpmRelationList": [],
+    "babelSetting": {
+      "ignore": [],
+      "disablePlugins": [],
+      "outputPath": ""
+    },
+    "useCompilerPlugins": false
+  },
+  "cloudfunctionRoot": "cloudfunctions/",
+  "compileType": "miniprogram",
+  "simulatorPluginLibVersion": {},
+  "packOptions": {
+    "ignore": [
+      { "type": "glob", "value": "assets/**" },
+      { "type": "glob", "value": "tools/**" },
+      { "type": "glob", "value": "**/.DS_Store" },
+      { "type": "file", "value": "README.md" }
+    ],
+    "include": []
+  },
+  "appid": "wx0df2faf6812e9352",
+  "editorSetting": {}
+}

@@ -1,0 +1,36 @@
+/**
+ * 静态图地址：云存储 fileID
+ * ------------------------------------------------------------------
+ * 全项目只有这一处写死云存储前缀。图片不再进代码包，改图/换环境只改这里。
+ *
+ * 为什么用 .wxs 而不是 .js：
+ *   README「头像不显示？先看这一节」记过一次坑 —— 路径一旦由 JS 提供，
+ *   热重载不会重新执行已经 require 过的模块，data 里的字段就是 undefined，
+ *   src 变成空串：图不发请求、也不报错，看起来就是「人整个没出来」，很难查。
+ *   .wxs 跟着模板一起编译，改完立即生效，不会有这一层缓存。
+ *
+ * 换环境时：在云开发控制台「存储」里随便点一张图 → 复制 fileID →
+ *   把 BASE 换成 fileID 去掉文件名的那一段（以 / 结尾）。
+ *
+ * 注意：**没有本地兜底**。ENV_ID 留空（纯本地模拟）时这里拼出来的地址仍然
+ *   指向云存储，只是没 init 而加载不出来 —— 房间照样能玩，只是没有插画。
+ */
+var BASE = 'cloud://pro-d4gdiarzcb79b2ffd.7072-pro-d4gdiarzcb79b2ffd-1256112717/images/'
+var DEFAULT_AVATAR = '青年书生'
+
+/** 名字原样拼到 images/ 下：调用处写的就是云存储里的文件名 */
+function file(name) {
+  return BASE + name
+}
+
+/** 头像：名字来自数据，缺失时兜到默认那张，保证永远不是空 src */
+function avatar(name) {
+  return file((name || DEFAULT_AVATAR) + '.png')
+}
+
+module.exports = {
+  file: file,
+  avatar: avatar,
+  BASE: BASE,
+  DEFAULT_AVATAR: DEFAULT_AVATAR
+}

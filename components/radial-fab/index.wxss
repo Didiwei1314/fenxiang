@@ -1,0 +1,149 @@
+/* 悬浮扇形导航：所有位移动画只用 transform/opacity（GPU 加速），绝不动画 top/left */
+/* 根节点不设尺寸/定位：否则一个铺满的容器会压住页面所有点击。
+   三个子元素各自 fixed 定位，各管各的层级。 */
+.rf-root { }
+
+/* 遮罩：998，压在页面内容之上、按钮之下 */
+.rf-mask {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 998;
+  background: rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+  animation: rf-mask-in 250ms ease-out both;
+}
+
+@keyframes rf-mask-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* 主按钮：右下角拇指热区，104rpx，距右 32rpx、距底 48rpx + 安全区 */
+.rf-main {
+  position: fixed;
+  right: 32rpx;
+  bottom: calc(48rpx + env(safe-area-inset-bottom));
+  width: 104rpx;
+  height: 104rpx;
+  z-index: 1000;
+  border-radius: 50%;
+  background: rgba(122, 90, 36, 0.92);
+  border: 2rpx solid rgba(255, 251, 240, 0.8);
+  box-shadow: 0 8rpx 24rpx rgba(86, 68, 42, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+.rf-main:active { opacity: 0.85; }
+
+/* 单入口形态：图标 + 名字，点一下直接进（主按钮本身即入口） */
+.rf-main.single {
+  flex-direction: column;
+  width: 116rpx;
+  height: 116rpx;
+  right: 26rpx;                              /* 比多入口的 + 号略大，保持右缘对齐 */
+  bottom: calc(42rpx + env(safe-area-inset-bottom));
+}
+
+.rf-main-ico {
+  width: 44rpx;
+  height: 44rpx;
+}
+
+.rf-main-glyph {
+  font-size: 40rpx;
+  line-height: 1;
+  color: #fdfaf2;
+}
+
+.rf-main-name {
+  margin-top: 4rpx;
+  font-size: 20rpx;
+  line-height: 1;
+  color: #fdfaf2;
+  letter-spacing: 1rpx;
+}
+
+/* 加号两条边线，展开时整组转 45° 成 × */
+.rf-plus {
+  position: relative;
+  width: 40rpx;
+  height: 40rpx;
+  transition: transform 300ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.rf-main.open .rf-plus { transform: rotate(45deg); }
+
+.rf-bar {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  background: #fdfaf2;
+  border-radius: 2rpx;
+}
+
+.rf-bar.h { width: 36rpx; height: 4rpx; transform: translate(-50%, -50%); }
+.rf-bar.v { width: 4rpx; height: 36rpx; transform: translate(-50%, -50%); }
+
+/* 子按钮：收起时叠在主按钮中心（scale 0.5 + 透明），展开沿圆弧飞出。
+   坐标（--x/--y）由 JS 算好内联在 style 里。 */
+.rf-item {
+  position: fixed;
+  right: 38rpx;                              /* 32 + (104-92)/2 = 主按钮水平中心对齐 */
+  bottom: calc(54rpx + env(safe-area-inset-bottom));  /* 48 + 6 = 主按钮垂直中心对齐 */
+  width: 92rpx;
+  height: 92rpx;
+  z-index: 999;
+  border-radius: 50%;
+  background: rgba(253, 250, 242, 0.98);
+  border: 2rpx solid rgba(122, 90, 36, 0.55);
+  box-shadow: 0 6rpx 18rpx rgba(86, 68, 42, 0.22);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;                       /* 收起态不可点 */
+  transform-origin: center center;
+  transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1),
+              opacity 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.rf-item.open {
+  pointer-events: auto;
+  transition: transform 300ms cubic-bezier(0.34, 1.56, 0.64, 1),
+              opacity 250ms ease-out;
+}
+
+/* 当前页高亮：朱砂描边 + 深棕字，点它只收起不跳转 */
+.rf-item.current {
+  border-color: #8a6a30;
+  background: #fffdf6;
+  box-shadow: 0 6rpx 18rpx rgba(122, 90, 36, 0.28), inset 0 0 0 3rpx rgba(138, 106, 48, 0.18);
+}
+
+.rf-ico {
+  font-size: 36rpx;
+  line-height: 1;
+  color: #7a5a24;
+}
+
+.rf-ico-img {
+  width: 40rpx;
+  height: 40rpx;
+}
+
+.rf-label {
+  margin-top: 6rpx;
+  font-size: 20rpx;
+  line-height: 1;
+  color: #5f5646;
+  letter-spacing: 1rpx;
+}
+
+.rf-item.current .rf-label { color: #7a5a24; }
+.rf-item:active { opacity: 0.75; }

@@ -1,0 +1,230 @@
+<!-- 静态图地址统一走 utils/asset.wxs（云存储 fileID）。
+     图片不进代码包，前端只在模板里拼地址，见该文件顶部注释。 -->
+<wxs module="asset" src="../../utils/asset.wxs"></wxs>
+
+<view class="room">
+  <!-- 背景：整屏铺满（图 828x1416，按屏幕拉伸，插画拉伸不易察觉） -->
+  <image class="bg" src="{{asset.file('bg.jpg')}}" mode="scaleToFill" />
+
+  <!-- 顶部信息栏 -->
+  <view class="topbar" style="padding-top:{{statusBarHeight}}px;padding-right:{{headerPadRight}}px">
+    <view class="top-left">
+      <view class="room-no serif" bindlongpress="onReplayReport">竹舍 · 第 {{roomId}} 间</view>
+
+      <!-- 环境声：左边波形 = 播/停，右边细箭头 = 打开底部选曲 popup。
+           为什么拆两半：一个按钮不能既是「开声音」又是「换个声音」——
+           点下去之前没人知道自己会得到哪个结果。
+           箭头用 CSS 边线画（见 .sound-more::after），不用字符：
+           字符箭头在 iOS / 安卓字体里粗细、倾角都不一致。 -->
+      <!-- 胶囊里永远写当前音轨名：暂停后若变回「声音」两个字，
+           会让人以为选择丢了。播/停只体现在左侧波形动不动。 -->
+      <view class="sound {{soundKey ? 'has-track' : ''}} {{soundOn ? 'playing' : ''}} {{soundPanel ? 'open' : ''}}" bindtap="toggleSound">
+        <view class="sound-bars">
+          <view class="bar b1"></view>
+          <view class="bar b2"></view>
+          <view class="bar b3"></view>
+        </view>
+        <text class="sound-name serif">{{soundName || '声音'}}</text>
+        <view class="sound-more" catchtap="toggleSoundPanel" aria-label="打开声音列表"></view>
+      </view>
+    </view>
+
+    <view class="top-right">
+      <!-- 右上角两行：上行是房间的人，下行是我的收成。
+           挤成一行三个数字时，「真人 1 · 道友 7 清气 340」读起来像三件并列的事，
+           分行之后量纲才分得开（人数 / 分值）。
+           也不放进人物标签：标签一行已经排满（名字 · 时间），再塞数字会把字挤成省略号。 -->
+      <view class="stats">
+        <view class="count serif">真人 {{realCount}} · 道友 {{npcCount}}</view>
+        <view class="qi">
+          <text class="qi-unit">清气</text>
+          <text class="qi-num serif">{{myQi}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 倒计时 -->
+  <view class="timer">
+    <text class="timer-num serif">{{clock}}</text>
+    <!-- 待点燃时不给标签：下面三张卡片已经写明了 15/25/45 分，
+         再写一行小字只会紧贴卡片顶边、被 92rpx 数字留下的空白挤成半截。
+         只有「焚香中 / 已燃尽」这种状态才需要文字，而那时卡片是收起的，不存在挤压。 -->
+    <text class="timer-label serif" wx:if="{{timerLabel}}">{{timerLabel}}</text>
+  </view>
+
+  <!-- 香型切换（仅待点燃时可选） -->
+  <view class="types" wx:if="{{status === 'idle'}}">
+    <view
+      class="type {{index === typeIndex ? 'on' : ''}}"
+      wx:for="{{types}}"
+      wx:key="key"
+      data-i="{{index}}"
+      bindtap="onPickType"
+    >
+      <text class="type-name serif">{{item.name}}</text>
+      <text class="type-min">{{item.minutes}} 分 · <text class="type-qi">清气 {{item.qi}}</text></text>
+    </view>
+  </view>
+
+  <!-- 主按钮：待机「点一炷香」/ 燃尽「再点一炷」是真的按钮；
+       焚香中（.burning）只是一行状态「香燃着 · 可锁屏走开」，pointer-events 关掉了点击 -->
+  <view class="main-btn {{status}}" bindtap="onMainTap">
+    <text class="serif">{{btnText}}</text>
+  </view>
+
+  <!-- 香炉与线香 -->
+  <view class="censer">
+    <view class="censer-shadow"></view>
+    <view class="stick-wrap">
+      <!-- 青烟：w0 是常驻底烟（保证任何一帧都有烟），w1~w5 分两组反向缭绕 -->
+      <view class="smoke" wx:if="{{status === 'burning'}}">
+        <view class="wisp w0"></view>
+        <view class="wisp w1"></view>
+        <view class="wisp w2"></view>
+        <view class="wisp w3"></view>
+        <view class="wisp w4"></view>
+        <view class="wisp w5"></view>
+      </view>
+      <!-- 香头 -->
+      <view class="ember {{status === 'burning' ? 'on' : ''}}"></view>
+      <!-- 线香：外层高度随剩余时间缩短，内层图片始终是满长 285rpx。
+           这样每 5 秒变的是外层 <view> 的 height，<image src> 一次都不动 —— 图片不会被重新解码。 -->
+      <view class="stick-clip" style="height:{{stickH}}rpx">
+        <image class="stick" src="{{asset.file('香.png')}}" mode="scaleToFill" />
+      </view>
+    </view>
+    <image class="censer-img" src="{{asset.file('香炉.png')}}" />
+  </view>
+
+  <!-- 坐席：远 3 · 中 3 · 近 2，三排，近大远小。拆成四层，一层只干一件事。
+       为什么拆：改列表里某一项的文字时，微信会把那一项的节点重建一次。
+       挂在节点上的 opacity 动画会重播（人物闪没了再淡回来），
+       节点里的 <image> 会重新解码（白一下）。
+       所以「每秒都在变的文字」必须单独一层，那一层里不许有任何图片。
+         mats   坐垫      进场就有，之后永不更新
+         deco   光环      只在清气变化时更新
+         crowd  人物 + 道标 只在换人时更新
+         labels 名字/状态/徽章 —— 每秒更新，这一层没有任何图片
+       slot 的高度是 0：top 就是「坐垫底边」，人物从这条线往上长，
+       r0 / r1 / r2 决定这一席属于哪一排、用哪一档尺寸。 -->
+  <view class="layer mats">
+    <view class="slot r{{item.row}}" wx:for="{{mats}}" wx:key="uidx" style="left:{{item.left}}%; top:{{item.top}}%;">
+      <image class="mat" src="{{asset.file('坐垫.png')}}" mode="aspectFit" />
+    </view>
+  </view>
+
+  <view class="layer deco {{entered ? 'in' : ''}}">
+    <view class="slot r{{item.row}}" wx:for="{{deco}}" wx:key="uidx" style="left:{{item.left}}%; top:{{item.top}}%;">
+      <view class="halo" style="opacity:{{item.halo}}"></view>
+    </view>
+  </view>
+
+  <view class="layer crowd {{entered ? 'in' : ''}}">
+    <view class="slot r{{item.row}} {{item.away ? 'away' : ''}}" wx:for="{{crowd}}" wx:key="uidx" style="left:{{item.left}}%; top:{{item.top}}%;">
+      <image
+        class="avatar"
+        src="{{asset.avatar(item.avatar)}}"
+        mode="aspectFit"
+        data-index="{{index}}"
+        binderror="onAvatarError"
+      />
+      <!-- 头顶右侧只有一枚标，二选一：真人挂朱红「我」，系统道友挂棕褐「道」。
+           为什么放这里而不是名字后面：名字行已经排满（名字 · 12:30），
+           再加两个字会把状态挤成省略号；而且这个位置本来空着，正好和「道」对称。
+           注意不要给它挂进场动画——这一层只在换人时更新，isSelf 定了就不变。 -->
+      <view class="self-mark" wx:if="{{item.isSelf}}">我</view>
+      <view class="npc-mark" wx:elif="{{item.isNpc}}">道</view>
+    </view>
+  </view>
+
+  <view class="layer labels {{entered ? 'in' : ''}}">
+    <view class="slot r{{item.row}}" wx:for="{{labels}}" wx:key="uidx" style="left:{{item.left}}%; top:{{item.top}}%;">
+      <view class="medal {{item.medal}}" wx:if="{{item.medal}}">
+        <view class="leaf"></view>
+      </view>
+      <view class="label">
+        <text class="name serif">{{item.name}}</text>
+        <text class="dot" wx:if="{{item.tag}}">·</text>
+        <text class="tag">{{item.tag}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 兜底：万一数据没到，也留一句话，而不是一片空白 -->
+  <view class="seats-empty serif" wx:if="{{!occupied}}">
+    <text>{{emptyHint}}</text>
+  </view>
+
+  <!-- 轻提示 -->
+  <view class="toast {{toastShow ? 'show' : ''}}">
+    <text class="serif">{{toastText}}</text>
+  </view>
+
+  <!-- 昨日竹舍小札 -->
+  <view class="mask {{showReport ? 'show' : ''}}" wx:if="{{showReport}}" bindtap="closeReport">
+    <view class="paper" catchtap="noop">
+      <view class="paper-top"></view>
+      <view class="paper-title serif">{{reportTitle}}</view>
+      <view class="paper-rule"></view>
+
+      <block wx:if="{{report}}">
+        <!-- 人数按「真人」算，和名次的分母一致：名次只排真人（道友不参与），
+             这里若还写死 8 席，就会出现「与 7 位同窗，你坐在第 1 席」。 -->
+        <view class="paper-line serif">昨日竹舍 {{report.seats}} 人同坐，你坐在第 {{report.rank}} 席。</view>
+        <view class="paper-line serif">焚香 {{report.sticks}} 炷，共 {{report.minutes}} 分钟，得清气 {{report.qi}}。</view>
+        <!-- 今日所得不在这里重复：顶栏右下角常驻的就是今日清气。
+             这一行只说两件小札才有的东西 —— 累计，和跟昨天的自己比。 -->
+        <view class="paper-line serif">累计清气 {{report.totalQi}}<text wx:if="{{report.compare}}"> · {{report.compare}}</text>。</view>
+      </block>
+      <view class="paper-line serif" wx:else>昨日闲坐，也是好日子。</view>
+
+      <view class="paper-word serif">{{idleWord}}</view>
+      <!-- 「道友」不是「假人补位」的意思。竹舍里的它们是先到的隐者，不言语，只陪着。
+           这一句既是世界观，也是合规标注的软表达：顶栏明示「真人 / 道友」、
+           坐席右上角挂着「道」字，标注一样没少，只是不再让人觉得被一群假账号围观。 -->
+      <view class="paper-note serif">道友多是竹林里先到的隐者，不言语，只陪着。</view>
+      <!-- 规则要写在看得见的地方：不然金银铜徽章没人知道是按什么排的。
+           「同坐的真人」是必须带的定语 —— 道友就在同一张桌上，却不上榜。 -->
+      <view class="paper-note serif">席次按当日清气排，同坐的真人前三名有徽。</view>
+      <view class="paper-rule short"></view>
+      <view class="paper-footer serif">{{report ? reportFooterDone : reportFooter}}</view>
+
+      <view class="paper-btn serif" bindtap="closeReport">知道了</view>
+      <view class="paper-bottom"></view>
+    </view>
+  </view>
+
+  <!-- 环境声选曲：从底部升起的 popup。
+       遮罩 + 面板放在页面最后，盖住整页（含主按钮），
+       点遮罩或右上角关闭都只收起面板，不会误点香。
+       wx:if 让每次打开都重新播一次升起动画。 -->
+  <view class="sound-sheet-mask" wx:if="{{soundPanel}}" bindtap="closeSoundPanel"></view>
+  <view class="sound-sheet" wx:if="{{soundPanel}}" catchtap="noop">
+    <view class="ss-handle"></view>
+    <view class="ss-head">
+      <text class="ss-title serif" bindlongpress="onLongPressSound">环境声</text>
+      <view class="ss-close" bindtap="closeSoundPanel" aria-label="关闭声音列表"></view>
+    </view>
+    <view class="ss-list">
+      <view
+        class="ss-item {{(soundKey || tracks[0].key) === item.key ? 'selected' : ''}} {{soundOn && (soundKey || tracks[0].key) === item.key ? 'playing' : ''}}"
+        wx:for="{{tracks}}"
+        wx:key="key"
+        data-i="{{index}}"
+        bindtap="pickTrack"
+      >
+        <view class="ss-bubble"><text class="ss-name serif">{{item.name}}</text></view>
+        <view class="ss-dot"></view>
+      </view>
+    </view>
+    <view class="ss-foot">圆点是当前声 · 粗框是正在播</view>
+    <view class="ss-option" bindtap="toggleChime">
+      <text class="ss-option-label serif">燃尽提醒音</text>
+      <view class="ss-switch {{chimeOn ? 'on' : ''}}"><view class="ss-knob"></view></view>
+    </view>
+  </view>
+
+  <!-- 悬浮扇形导航：右下角拇指热区，展开只有「我的」一个入口 -->
+  <radial-fab items="{{navItems}}" current="room" />
+</view>
