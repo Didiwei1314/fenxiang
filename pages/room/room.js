@@ -849,6 +849,13 @@ Page({
     Promise.resolve()
       .then(() => api.finishIncense(true, noRank))
       .then(res => {
+        // 云端结算失败（事务冲突 / 服务端异常）必须让用户看见。
+        // 原来只在 catch 里打 console.error，界面照样显示「已燃尽」，
+        // 用户以为入账了，实际清气还是 0 —— 排查时完全摸不着头脑。
+        if (res && res.ok === false) {
+          this.toast((res && res.text) || '这炷香没能入账，稍后再试')
+          return
+        }
         // qiGain 是「进榜的清气」，云端和本地都返回；22 点后为 0。
         // 用 gain 会说谎：小札里的累计涨了，头顶那个数却没动。
         const g = res && (typeof res.qiGain === 'number' ? res.qiGain : res.gain)
@@ -863,7 +870,10 @@ Page({
         }
         if (res && res.snapshot) this.applySnapshot(res.snapshot)
       })
-      .catch(err => console.error('[finishIncense] 失败：', err))
+      .catch(err => {
+        console.error('[finishIncense] 失败：', err)
+        this.toast('这炷香没能入账，稍后再试')
+      })
   },
 
   resetToIdle() {

@@ -1213,6 +1213,8 @@ const me = snap => snap.seats.filter(s => s.isSelf)
   // 订阅 + 后台 → 发一条
   as('r1')
   await call(incenseFn, { action: 'finish' })
+  const qiBeforePush = Number(userDoc('r1').dailyQi) || 0
+  const minBeforePush = Number(userDoc('r1').minutes) || 0
   const r48b = await call(incenseFn, { action: 'start', type: 'short' })
   const mk48 = await call(incenseFn, { action: 'remind', startAt: r48b.startAt, miniprogramState: 'trial' })
   ck(mk48.ok, '订阅上报成功（记下 startAt）', mk48)
@@ -1229,6 +1231,17 @@ const me = snap => snap.seats.filter(s => s.isSelf)
     'time48 是结束时间，格式正确', msg48.data.time48.value)
   ck(msg48.page === 'pages/room/room', '消息卡片跳回房间页', msg48.page)
   ck(msg48.miniprogramState === 'trial', '按用户版本下发（体验版收得到，不再写死 formal）', msg48.miniprogramState)
+
+  // 推送 = 判定人不在前台，不会再回来点收香 → 当场替他结算。
+  // 这条锁住真实反馈过的 bug：「收到订阅消息，但清气还是 0」。
+  ck(nr.settledByPush === 1, '后台推送后当场结算这炷香', nr.settledByPush)
+  ck((Number(userDoc('r1').dailyQi) || 0) > qiBeforePush,
+    '收到推送时清气已入账（不用等 15 分钟宽限 + 30 分钟兜底）',
+    [qiBeforePush, userDoc('r1').dailyQi])
+  ck((Number(userDoc('r1').minutes) || 0) > minBeforePush,
+    '静坐分钟同步入账', [minBeforePush, userDoc('r1').minutes])
+  ck(!!userDoc('r1').pendingGain, '留下 pendingGain，回来提示「刚才那炷已入账」',
+    userDoc('r1').pendingGain)
 
   // 同一炷再扫一次不重发
   nr = await ops(incenseFn, { TriggerName: 'notifyDue', Type: 'Timer' })

@@ -23,8 +23,8 @@
 | 静坐租约 | 最后请求 + 10 分钟 | `lib.IDLE_TTL_SEC` |
 | 焚香租约 | `endAt` + 15 分钟 | `lib.BURN_GRACE_SEC` |
 | 心跳写 | 5 分钟一次（仅静坐） | `room.HEARTBEAT_MS` |
-| 补结算 | 每 30 分钟 | `incense/config.json` |
-| 燃尽提醒扫描 | 每 1 分钟（只提醒，不结算） | `notifyDue` |
+| 补结算 | 每 30 分钟（兜底） | `incense/config.json` |
+| 燃尽提醒扫描 | 每 1 分钟；**推送成功后当场结算** | `notifyDue` |
 | 提醒去重 | 一炷一次，按 `startAt` | `user.notifiedStartAt` |
 | 每日结算 | 00:05，01:05 补漏 | `settle/config.json` |
 | 跨天补收窗口 | 子时后 6 小时 | `CROSSDAY_MS` |
@@ -40,7 +40,8 @@
 | 00:00 | 「今天」换日：`dayKey` 变了。任何人下一次进房，当日字段（`dailyQi`/`minutes`/`sticks`）清零，昨天的 `pendingReport` 被认领成 `report` | `room.rolloverIfNeeded` |
 | 00:05 | 冻结昨天每间房的排名，写进各人的 `pendingReport`；`room.settled = true` | 定时器 `settle` |
 | 01:05 | 再跑一遍，**只补** `settled` 还是 false 的房间（幂等） | 定时器 `settle` 第二趟 |
-| 每 30 分钟 | 补结算「香烧完了但人没回来」的那一炷；子时后 6 小时内连昨天一起扫 | 定时器 `incense.sweepStale` |
+| 燃尽即推送 | 判在前台 → 页面自己播提示音；判在后台 → 发服务通知，**并在推送成功后当场结算**（写 `pendingGain`，回来提示「刚才那炷已入账」） | `incense.notifyDue` |
+| 每 30 分钟 | 兜底补结算：漏掉推送的、或香尽后熬过 15 分钟宽限仍没人收的；子时后 6 小时内连昨天一起扫 | 定时器 `incense.sweep` |
 | 22:00 | 之后**开始**的香不计入当日榜 | `incense.start` 打 `noRank` |
 | 23:15 / 23:35 / 23:45 | 长香 / 标准香 / 短香的「最后点火时刻」，过了就拒 | `incense.start` |
 | 23:59:59.999 | 子时。一炷香不允许跨过它 | `lib.dayEnd` |

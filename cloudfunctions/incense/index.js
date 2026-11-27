@@ -991,7 +991,12 @@ async function debugRemind() {
           seats.push({
             room: room._id, in: key, openid: s.openid, state,
             startAt, endAt, lastSettledStartAt: Number(s.lastSettledStartAt) || 0,
-            minAfterEnd: startAt ? Math.round((now - endAt) / 1000) : null
+            minAfterEnd: startAt ? Math.round((now - endAt) / 1000) : null,
+            // lastSettledStartAt === startAt 就是已结算；不等就是还欠着一笔
+            needSettle: startAt > 0 && Number(s.lastSettledStartAt) !== startAt,
+            type: s.type || '',
+            seatQi: Math.round(s.qi || 0),
+            noRank: !!s.noRank
           })
         }
       }
@@ -1016,7 +1021,20 @@ async function debugRemind() {
           miniprogramState: stateOf(u.miniprogramState),
           // 判定用的是「授权版本」那一份；presenceAll 方便看出哪个版本在前台
           presence: presenceOf(u, u.miniprogramState),
-          presenceAll: u.presence || {}
+          presenceAll: u.presence || {},
+          // ===== 结算链对账（「收到推送但清气是 0」时看这几项）=====
+          // dailyQi/minutes/sticks 是 settleRecord 真正写入的字段。
+          // 全 0 → 结算没跑；有值 → 前端读的问题，不是云端的问题。
+          dailyQi: Math.round(u.dailyQi || 0),
+          totalQi: Math.round(u.totalQi || 0),
+          minutes: Math.round(u.minutes || 0),
+          sticks: Math.round(u.sticks || 0),
+          // finish() 按这几个 id 去找待结算座位，指错房号就会静默返回 already
+          roomId: u.roomId || '',
+          homeNo: Number(u.homeNo) || 0,
+          orphanRoom: u.orphanRoom || '',
+          // 定时器补结算后会留一笔到账凭据，回来时随 join 带出去
+          pendingGain: u.pendingGain || null
         })
       })
       if (rows.length < PAGE) break
@@ -1045,7 +1063,7 @@ async function debugRemind() {
 async function notifyDue() {
   const now = Date.now()
   const today = L.dayKey(now)
-  let scanned = 0, sent = 0, skipped = 0, failed = 0
+  let scanned = 0, sent = 0, skipped = 0, failed = 0, settledByPush = 0
 
   // skip 细分：真机上「没推送」时，光看 skipped 不知道卡在哪。
   // 触发一次读返回值就能定位，不用翻数据库猜。
@@ -1063,8 +1081,9 @@ async function notifyDue() {
     }
 
     for (const room of rows) {
-      const all = (room.seats || []).concat(room.past || [])
-      for (const s of all) {
+      // 带上 key：推送成功后要按列表名结算同一条座位（seats / past 不能混）
+      for (const [key, list] of [['seats', room.seats || []], ['past', room.past || []]])
+      for (const s of list) {
         if (!s || !s.openid) continue
         // 已结算的香（sweep/收香把 lastSettledStartAt 写成 startAt）不会被提醒
         if (!pendingOf(s)) { why.settled++; continue }
@@ -1104,7 +1123,25 @@ async function notifyDue() {
           }
           const ok = await sendRemind(s.openid, endAt, u.miniprogramState)
           await db.collection(USERS).doc(s.openid).update({ data: { notifiedStartAt: startAt } })
-          if (ok) sent++
+          if (ok) {
+            sent++
+            // 会走到这里，前提是判定了「人不在前台」。既然人不在页面上，
+            // 就不会有人替他点收香 —— 留那 15 分钟宽限毫无意义，
+            // 结果就是用户收到推送、点开一看清气还是 0（真实反馈）。
+            // 所以推送成功当场替他结算：keepDead 保留座位、notify 记 pendingGain，
+            // 回来时随 join 带一句「刚才那炷已入账 +N」。
+            // 顺序仍然安全：notifiedStartAt 已写、lastSettledStartAt 现在才写，
+            // 下次 tick 会因 !pendingOf 直接跳过，不会重复推、也不会重复加分。
+            try {
+              const settled = await settleRecord(s.openid, room._id, key, now, {
+                keepDead: true, notify: true
+              })
+              if (settled && settled.ok && !settled.already) settledByPush++
+            } catch (se) {
+              // 结算失败不能吞掉：文案照发，但日志留痕，诊断时看这里
+              console.error('[incense.notify] 推送后结算失败', se)
+            }
+          }
           else failed++
         } catch (e) {
           console.error('[incense.notify] 单条处理失败', e)
@@ -1117,7 +1154,7 @@ async function notifyDue() {
     skip += rows.length
   }
 
-  return { date: today, scanned, sent, skipped, failed, why }
+  return { date: today, scanned, sent, skipped, failed, settledByPush, why }
 }
 
 async function sweep() {
