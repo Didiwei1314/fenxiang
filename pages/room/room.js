@@ -176,6 +176,7 @@ Page({
     this._presenceTimer = 0  // 前台心跳：让后端知道燃尽时该发推送还是本地提示音
     this._absenceNoted = false  // 这一炷香里有没有提过「风有点大」，一提只提一次
     this._notice = null      // 「刚才那炷已入账」：小札关掉之后再弹
+    this._triedSettleKey = 0 // 本页已尝试补收的 startAt，防轮询重复触发
     this._ghost = {}         // 补位道友缓存
     this._room = null        // 唯一房间数据：{ roomId, seats: [...] }
 
@@ -337,10 +338,12 @@ Page({
     })
 
     const self = seats.find(s => s.isSelf)
+    let selfEndAtForSettle = 0
     if (self) {
       const status = this.data.status
       // 后端这一席的权威结束点。realSeat 保证：state=burning 时 endAt > now。
       const cloudEndAt = Number(self.endAt) || 0
+      selfEndAtForSettle = cloudEndAt
       const cloudBurning = self.state === 'burning' && cloudEndAt > now
       // status=done = 本地刚收香（finish 请求还在飞），这时的 burning 是收香前的旧值，
       // 不能让它把「已燃尽」又点回去。走神清零早已取消（见 noteAbsence），
@@ -355,18 +358,29 @@ Page({
         this.resumeIncense(self)
       }
 
-      // 香在离开期间烧完了但没人收（进程被杀 / 没电）→ 补收一次。
-      // 仍只在首屏做：轮询反复做会重复弹「已燃尽」。
-      if (!this._room && status !== 'burning' && cloudEndAt > 0 && cloudEndAt <= now) {
-        this._pendingFinish = true
-      }
-
       // 写回渲染层：本地在烧认本地（刚点的乐观值，不能被后端的旧 idle 快照灭掉），
       // 本地没在烧就认后端。原来这里无条件写 this._endAt，后端的 burning 全被丢了。
       const authoritative = (this._endAt > now) ? this._endAt
         : (cloudBurning && !justFinished ? cloudEndAt : 0)
       self.endAt = authoritative
       self.state = authoritative > now ? 'burning' : (self.state === 'fell' ? 'fell' : 'idle')
+    }
+
+    // 香在离开期间烧完了但没人收（进程被杀 / 没电 / 后台收到推送）→ 补收一次。
+    //
+    // 原来判 cloudEndAt > 0，但云端 realSeat() 把「烧完还没结算」的席
+    // 渲染成 endAt: 0，条件永远不成立 —— 用户收到推送回来清气还是 0。
+    // 现在优先用云端显式给的 needSettle（startAt，同时当幂等键）；
+    // mock 通道没有这个字段，保留自己的 endAt 兜底。
+    //
+    // 放在 self 分支外：被挤掉的人快照里可能没有自己的席，但云端仍会带
+    // needSettle（记录搬进了 past），这时也得结算。
+    // 只在首屏做、并按 startAt 去重：轮询反复补收会重复弹「已燃尽」。
+    const fallbackKey = (selfEndAtForSettle > 0 && selfEndAtForSettle <= now) ? selfEndAtForSettle : 0
+    const settleKey = Number(snap.needSettle) > 0 ? Number(snap.needSettle) : fallbackKey
+    if (!this._room && this.data.status !== 'burning' && settleKey > 0 && this._triedSettleKey !== settleKey) {
+      this._triedSettleKey = settleKey
+      this._pendingFinish = true
     }
 
     // joinNo 是内部房号，专门给 onShareAppMessage 拼 path；界面仍显示展示号 roomId。

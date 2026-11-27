@@ -314,6 +314,28 @@ function pendingOf(seat) {
 }
 
 /**
+ * 这人有没有「已经烧完、但还没入账」的香。返回 startAt（同时当幂等键），没有就 0。
+ *
+ * 为什么非得由云端算：realSeat() 把 state 不是 burning 的席渲染成 endAt: 0，
+ * 前端从快照里只看 endAt 根本分不出「没点香」和「烧完了没结算」——
+ * 于是进房补收的条件 cloudEndAt > 0 永远不成立，收到推送回来清气还是 0。
+ *
+ * seats 和 past 都要查：暂离被挤掉、或租约过期搬走后，那条记录会躺在 past 里。
+ */
+function needSettleOf(room, openid, now) {
+  if (!room || !openid) return 0
+  const t = Number(now) || Date.now()
+  const all = ((room && room.seats) || []).concat((room && room.past) || [])
+  for (const s of all) {
+    if (!s || s.openid !== openid) continue
+    if (!pendingOf(s)) continue
+    const end = Number(s.endAt) || 0
+    if (end > 0 && end <= t) return Number(s.startAt) || 0
+  }
+  return 0
+}
+
+/**
  * past 裁剪（P2-2）。
  *
  * past 是一条只增不减的流水：一间热闹房一天能被顶掉几十次，每次占座都要把
@@ -538,6 +560,7 @@ module.exports = {
   seatExpireAt,
   liveSeats,
   pendingOf,
+  needSettleOf,
   prunePast,
   PAST_MAX,
   roomSeed,

@@ -1411,6 +1411,42 @@ const me = snap => snap.seats.filter(s => s.isSelf)
     ck(br.ok, '野值 wantNo=' + bad + ' 不报错', br.reason)
   }
 
+  /* ---------- 51. 进房补收：靠云端标记，不靠被清成 0 的 endAt ---------- */
+  console.log('\n===== 51. 烧完未结算的香，进房快照必须带出 needSettle =====')
+  const stDay = '2027-08-01'          // 全新的一天，不碰前面的房间
+  now = Date.UTC(2027, 7, 1, 2, 0, 0) // +8 的 8 月 1 日 10:00
+
+  as('settle_hint')
+  await call(roomFn, { action: 'join' })
+  const stStart = Number((await call(incenseFn, { action: 'start', type: 'short' })).startAt)
+  ck(stStart > 0, '前置：点香拿到 startAt', stStart)
+  minutes(16)                        // 香烧完，但没人点收香、也没推送
+  let stSnap = await call(roomFn, { action: 'state' })
+  ck(stSnap.snapshot.needSettle === stStart,
+    '烧完未结算 → 进房快照带 needSettle（前端据此补收）', stSnap.snapshot.needSettle)
+  const stSeat = me(stSnap.snapshot)[0]
+  ck(stSeat && stSeat.endAt === 0,
+    '为什么不能靠 endAt：这种席的 endAt 确实被清成了 0', stSeat && stSeat.endAt)
+
+  const stFin = await call(incenseFn, { action: 'finish' })
+  ck(stFin.ok && stFin.qiGain > 0, '收香正常入账', [stFin.gain, stFin.qiGain])
+  ck(stFin.snapshot && stFin.snapshot.needSettle === 0,
+    '结算后收香快照不再带标记（不会重复补收）', stFin.snapshot && stFin.snapshot.needSettle)
+  stSnap = await call(roomFn, { action: 'state' })
+  ck(stSnap.snapshot.needSettle === 0, '重新进房也不再带标记', stSnap.snapshot.needSettle)
+
+  // 暂离被挤掉 / 租约过期后，那条记录会被搬进 past —— 标记仍要带得出来
+  const stStart2 = Number((await call(incenseFn, { action: 'start', type: 'short' })).startAt)
+  minutes(16)
+  const stRoom = roomDoc(stDay + '#1')
+  const stMoved = (stRoom.seats || []).find(s => s.openid === 'settle_hint')
+  stRoom.seats = (stRoom.seats || []).filter(s => s.openid !== 'settle_hint')
+  stRoom.past = (stRoom.past || []).concat([stMoved])
+  coll('rooms').set(stDay + '#1', stRoom)
+  stSnap = await call(roomFn, { action: 'state' })
+  ck(stSnap.snapshot.needSettle === stStart2,
+    '记录搬进 past 后仍能带出 needSettle', stSnap.snapshot.needSettle)
+
   Date.now = REAL_NOW
   console.log(ok ? '\n全部通过 ✅' : '\n有失败 ❌')
   process.exit(ok ? 0 : 1)

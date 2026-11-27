@@ -327,6 +327,48 @@ const seat = (o) => Object.assign({ uid: 'u' + Math.random(), isNpc: false, away
   ck(pt.data.tracks.every(t => typeof t.key === 'string' && typeof t.name === 'string'),
     'popup 每一项都有可渲染的 key 和 name')
 
+  console.log('\n===== 13. 进房补收：靠云端 needSettle，不靠被清成 0 的 endAt =====')
+  const apiStub13 = require(apiPath)
+  let finishCalls13 = 0
+  apiStub13.finishIncense = () => {
+    finishCalls13++
+    return Promise.resolve({ ok: true, gain: 0 })
+  }
+
+  const snap13 = (needSettle, withSelf) => {
+    const seats = withSelf
+      ? [seat({ uid: 'me13', isSelf: true, state: 'idle', endAt: 0 })]
+      : [seat({ uid: 'other13' })]
+    return Object.assign({ roomId: 108, seats }, needSettle ? { needSettle } : {})
+  }
+
+  // A. 老 bug：烧完未结算的席 endAt 被 realSeat 清成 0 → 旧条件永远不触发
+  finishCalls13 = 0
+  const p13a = makePage()
+  p13a.data.status = 'idle'
+  p13a.applySnapshot(snap13(0, true))
+  await flush()
+  ck(finishCalls13 === 0, 'endAt=0 且没有 needSettle → 不误触发补收', finishCalls13)
+
+  // B. 云端带出 needSettle → 进房立刻补收一次
+  finishCalls13 = 0
+  const p13b = makePage()
+  p13b.data.status = 'idle'
+  p13b.applySnapshot(snap13(1817085600000, true))
+  await flush()
+  ck(finishCalls13 === 1, 'needSettle 有值 → 自动补收一次', finishCalls13)
+  p13b.applySnapshot(snap13(1817085600000, true))
+  await flush()
+  ck(finishCalls13 === 1, '同一 startAt 再出现在轮询里不重复补收', finishCalls13)
+
+  // C. 自己的席被挤掉、快照里没有 isSelf → 仍按顶层标记补收
+  finishCalls13 = 0
+  const p13c = makePage()
+  p13c.data.status = 'idle'
+  p13c.applySnapshot(snap13(1817085600001, false))
+  await flush()
+  ck(finishCalls13 === 1, '快照里没有自己的席也能补收（记录在 past）', finishCalls13)
+
   Object.assign(global, REAL)
   console.log(ok ? '\n全部通过 ✅' : '\n有失败 ❌')
   process.exit(ok ? 0 : 1)

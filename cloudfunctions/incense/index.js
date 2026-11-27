@@ -127,7 +127,11 @@ async function getRoom(roomId) {
 
 async function snapshotOf(room, openid, now) {
   if (!room) return null
-  return L.materialize(room, now, openid, await usersOf(room))
+  const snapshot = L.materialize(room, now, openid, await usersOf(room))
+  // 和 room.respond 同一口径：烧完未结算时把 startAt 带出去，
+  // 前端进房补收不能再只看 endAt（realSeat 会把它清成 0）。
+  snapshot.needSettle = L.needSettleOf(room, openid, now)
+  return snapshot
 }
 
 /** 这一炷还没结算？（有 startAt 且幂等键没对上）

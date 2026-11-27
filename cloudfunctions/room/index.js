@@ -424,6 +424,9 @@ async function respond(room, user, openid, now) {
   // DISPLAY_ROOM_NO），不能拿它当令牌 —— 否则每条分享都指向同一个号。
   // 这里带的是内部序号 no，前端只用它拼 path，界面上仍显示 108。
   snapshot.joinNo = Number(room.no) || 0
+  // 「烧完了但还没入账」的香：realSeat 会把这种席的 endAt 清成 0，
+  // 前端只靠 endAt 补收会永远落空。这里显式带出 startAt 让前端补收。
+  snapshot.needSettle = L.needSettleOf(room, openid, now)
   const self = L.selfSummary(user)
   // self 必须同时挂进 snapshot：前端 applySnapshot() 读的是 snap.self
   // （判断「今日已满 150 分钟」要用它），而 utils/api.js 只把 snapshot 往上返。
