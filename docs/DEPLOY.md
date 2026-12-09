@@ -119,6 +119,29 @@ images/隐士1.png    images/茶客.png    images/茶童.png
 
 ### 2.2 环境声（白噪音）
 
+**音频已经打进代码包，这是主路径；云存储只是回退。**
+
+线上出过一次「所有音轨都拉不到」：文件、名字、权限、fileID 全对，但客户端读不到存储，
+于是 10 条音轨一起哑。包内音频把这条链路整个绕开——播放不依赖网络，也不依赖存储权限。
+
+```
+audio/rain.mp3  audio/bird.mp3  …  audio/chime.mp3     ← 打包进小程序，共 11 个
+assets/audio-src-pack/<key>.mp3                          ← 源文件（不进 git、也不进包）
+```
+
+- **生成**：把源音频按 `TRACKS` 的 key 命名放进 `assets/audio-src-pack/`，跑
+  `node tools/pack-audio.js`，产物落在 `audio/`。
+- **规格**：单声道 24kHz mp3、40kbps（提示音 64kbps），24 秒循环 + 0.8 秒首尾交叉淡化
+  （短于 24 秒的保持原长）。**全部 11 条合计约 1.05MB**，主包代码只有 0.3MB，2MB 以内还有余量。
+- **为什么不能放 `assets/`**：`project.config.json` 里 `assets/**` 是整体排除的，放那儿不会进包。
+- **换音频**：重新 pack 之后把 `utils/sounds.js` 的 `PACK_VER` 加 1。老用户机器上
+  `USER_DATA_PATH/amb<VER>/` 那份副本会因此作废、重新释放，否则会一直播旧的。
+- **运行方式**：首次用到某条音轨时，用 `FileSystemManager` 从包内读出来写进
+  `USER_DATA_PATH`，之后播 `wxfile://` 本地路径。逐条懒复制，不卡首屏。
+- **回退**：包内没有这条（只打了部分音频）时，自动走下面的云端下载，行为与以前完全一致。
+
+#### 回退：云存储（旧方案，仍然可用）
+
 音轨放云存储，**和图片同一个根**、单独一个 `audios/` 目录（复数，云端实际就是这个）：
 
 ```

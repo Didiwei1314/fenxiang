@@ -15,3 +15,7 @@ Thumbs.db
 *.log
 npm-debug.log*
 tools/_e2e-debug.js
+
+# 环境声源文件（6.4MB 原始录音）。成品在 audio/ 里随包提交，
+# 需要重新生成时把源文件按 key 命名放回来再跑 tools/pack-audio.js
+assets/audio-src-pack/

@@ -420,5 +420,64 @@ console.log('\n===== O. 真提示音：下载到本地再播（不用 fileID 直
   ck(webUsed === 0, '有真文件就不走合成兜底', webUsed)
 }
 
+/* ================= P. 包内音频优先 ================= */
+console.log('\n===== P. 包内音频优先（不依赖网络与存储权限） =====')
+{
+  const written = {}
+  const stores = {}
+  let cloudCalls = 0
+  let writeCalls = 0
+  // 只有 rain 与 chime 在包里，其余模拟「没打进包」→ 必须自动回退云端
+  const packSet = { 'audio/rain.mp3': true, 'audio/chime.mp3': true }
+
+  const wx = {
+    env: { USER_DATA_PATH: 'wxfile://usr' },
+    getStorageSync: k => (k in stores ? stores[k] : ''),
+    setStorageSync: (k, v) => { stores[k] = v },
+    getSystemInfoSync: () => ({ platform: 'ios' }),
+    getFileSystemManager: () => ({
+      accessSync(p) { if (!written[p]) throw new Error('no such file') },
+      mkdirSync() {},
+      readFile(opt) {
+        if (packSet[opt.filePath]) opt.success({ data: 'MP3DATA' })
+        else opt.fail({ errMsg: 'readFile:fail no such file or directory' })
+      },
+      writeFile(opt) {
+        writeCalls++
+        written[opt.filePath] = true
+        if (opt.success) opt.success({})
+      }
+    }),
+    cloud: {
+      downloadFile(opt) {
+        cloudCalls++
+        opt.success({ tempFilePath: 'wxfile://tmp/' + opt.fileID.split('/').pop() })
+      }
+    }
+  }
+
+  global.wx = wx
+  delete require.cache[require.resolve(root + '/utils/sounds.js')]
+  const S = require(root + '/utils/sounds.js')
+  S.init()
+
+  const rainLocal = S.localOf('rain')
+  ck(rainLocal.indexOf('wxfile://usr/amb') === 0, '包内音轨释放到本地用户目录', rainLocal)
+  ck(S.resolveUrl('rain') === rainLocal, '播放地址直接用本地文件，不是 cloud://', S.resolveUrl('rain'))
+  ck(S.chimeStatus().local === 'wxfile://usr/amb' + S.PACK_VER + '/chime.mp3',
+    '提示音也优先用包内文件', S.chimeStatus().local)
+  ck(S.chimeStatus().source === 'pack', '诊断字段标明来源是包内', S.chimeStatus().source)
+
+  // 包内没有的必须回退云端：10 条里只有 rain 在包里 → 云端应被调 9 次
+  ck(cloudCalls === S.TRACKS.length - 1, '包内缺的音轨自动回退云端下载', cloudCalls)
+  ck(S.localOf('bird') === 'wxfile://tmp/bird.mp3', '回退后同样拿到本地临时文件', S.localOf('bird'))
+
+  // 已就位的不重复复制（init 之后 play 还会再 warm 一次）
+  const before = writeCalls
+  S.warmFile('rain')
+  ck(writeCalls === before, '已释放的音轨不重复写盘', [before, writeCalls])
+  ck(writeCalls === 2, '只释放了包内那两条（rain + chime）', writeCalls)
+}
+
 console.log(ok ? '\n全部通过 ✅' : '\n有失败 ❌')
 process.exit(ok ? 0 : 1)

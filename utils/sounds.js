@@ -8,15 +8,22 @@
  *      所以所有 wx.* 调用都收在这一个文件里。
  *
  * 【最终方案】本地文件播放 —— 全平台一套，不再按平台打补丁：
- *   ① **先把云端 mp3 下载到本地临时文件**，InnerAudioContext 播本地路径。
+ *   ⓪ **音频打进代码包**（audio/<key>.mp3，由 tools/pack-audio.js 生成）。
+ *      首次用到时用 FileSystemManager 从包内读出来写进 USER_DATA_PATH，
+ *      之后播的都是 wxfile:// 本地路径 —— 不依赖网络、不依赖存储权限，
+ *      云端拉不到也不影响出声。
+ *      这条是主路径：线上曾经因为存储读不到导致所有音轨全哑，包内音频把
+ *      这条链路整个绕开了。
+ *   ① 包内没有（只打了部分音频）时，**把云端 mp3 下载到本地临时文件**，
+ *      InnerAudioContext 播本地路径。
  *      fileID 直连在 iOS 真机会报 `operateAudio:fail audioInstance is not set`(-1)，
  *      开发者工具和安卓却正常 —— 微信 iOS 客户端不认 fileID 当音频 src。
  *      本地文件路径（wxfile://...）没有协议/编码/签名问题，各端一致。
- *   ② **进页面就预下载默认音轨**（init 里调 warmFile），用户点的时候文件已就位，
+ *   ② **进页面就预热默认音轨**（init 里调 warmFile），用户点的时候文件已就位，
  *      点击只做同步的 set src + play() —— iOS 只认同步调用栈里的 play()。
  *   ③ **双实例交替**：换轨时新实例同步 play()、旧实例 pause()，从不 stop()。
  *      同一实例 stop→play 会触发 iOS -11850「操作已停止」，交替后不再产生。
- *   ④ **下载失败兜底**：fileID 直连作为最后一条路（模拟器可用），
+ *   ④ **兜底**：getTempFileURL 换的 https，最后才是 fileID 直连（模拟器可用），
  *      onError 时在各条路之间切换，一套代码，哪条通走哪条。
  *
  * 地址前缀与 utils/asset.wxs 的 BASE 同源（都是这个云环境根）。
@@ -26,6 +33,16 @@
 // 云存储根（环境 ID 换了这个也要换；images/ 在 asset.wxs 里）
 const ROOT = 'cloud://pro-d4gdiarzcb79b2ffd.7072-pro-d4gdiarzcb79b2ffd-1256112717/'
 const DIR = 'audios/'
+
+/**
+ * 包内音频目录（项目根下的 audio/，不进 git 忽略、会打进小程序包）。
+ * 注意不能放 assets/：project.config.json 里 assets/** 是整体排除的。
+ *
+ * PACK_VER 是缓存代次：换了音频（重新 pack）就 +1，
+ * 老用户机器上那份 USER_DATA_PATH 的副本会自动作废、重新释放。
+ */
+const PACK_DIR = 'audio/'
+const PACK_VER = 1
 // 燃尽提示音：优先用真 mp3（audios/chime.mp3），和循环音轨同一套本地方案 ——
 // wx.cloud.downloadFile 预下载到本地临时文件，再用 InnerAudioContext 播本地路径。
 // fileID 直连在真机会静默报 -1（audioInstance is not set），绝不走那条路。
@@ -99,19 +116,76 @@ function urlOf(key) {
 }
 
 /**
- * 把一条音轨从云存储下载到本地临时文件。
+ * 包内音频 → 本地可播路径。
  *
- * 这是解决 iOS `audioInstance is not set` 的根本手段：播本地文件路径时，
- * 微信 iOS 客户端不需要解析 cloud 协议，不会走那条有问题的 audioInstance 路径。
- * 下载是异步的，但发生在**用户点击之前**（init / onShow 预热），
- * 所以点击时文件已在本地，可以同步 play()。
+ * 为什么要「读出来再写一份」而不是直接播包内路径：
+ *   InnerAudioContext 的 src 在不同端对「代码包路径」支持不一致（iOS 尤其），
+ *   而 wxfile:// 路径各端都认。所以第一次用到时把包内文件复制到
+ *   USER_DATA_PATH，之后播的都是本地文件，和云端下载成功后的形态完全一样。
+ *
+ * 逐条懒复制：init 时 10 条一起复制会卡住首屏，这里谁被用到才复制谁。
+ * 包内没有这条（只打了部分音频）→ 回调 null，外层自动回退云端下载。
  */
-function warmFile(key) {
-  const t = byKey(key)
-  if (!t || localPath[key] || downloading[key]) return
-  if (!wx || !wx.cloud || typeof wx.cloud.downloadFile !== 'function') return
+function packDirCache() {
+  try {
+    if (wx && wx.env && wx.env.USER_DATA_PATH) {
+      return wx.env.USER_DATA_PATH + '/amb' + PACK_VER
+    }
+  } catch (e) {}
+  return ''
+}
 
-  downloading[key] = true
+/** 包内路径的候选写法：相对根目录 / 带前导斜杠，不同基础库认的不一样 */
+function packCandidates(name) {
+  return [PACK_DIR + name + '.mp3', '/' + PACK_DIR + name + '.mp3']
+}
+
+function copyPackToLocal(name, done) {
+  const dir = packDirCache()
+  if (!dir || !wx || typeof wx.getFileSystemManager !== 'function') return done(null)
+  let fs
+  try { fs = wx.getFileSystemManager() } catch (e) { return done(null) }
+  if (!fs || typeof fs.readFile !== 'function') return done(null)
+
+  const dest = dir + '/' + name + '.mp3'
+  try {
+    fs.accessSync(dest)
+    return done(dest)          // 上次已经释放过，直接用
+  } catch (e) {}
+  try { fs.mkdirSync(dir, true) } catch (e) {}
+
+  const cands = packCandidates(name)
+  const tryNext = i => {
+    if (i >= cands.length) return done(null)
+    try {
+      fs.readFile({
+        filePath: cands[i],
+        success: res => {
+          try {
+            fs.writeFile({
+              filePath: dest,
+              data: res.data,
+              success: () => done(dest),
+              fail: err => {
+                console.warn('[sound] 包内音频写入失败：', name, err)
+                done(null)
+              }
+            })
+          } catch (e) { done(null) }
+        },
+        fail: () => tryNext(i + 1)   // 这个写法不认，试下一个
+      })
+    } catch (e) { done(null) }
+  }
+  tryNext(0)
+}
+
+/** 从云端下载到本地临时文件（包内没有这条时的回退） */
+function cloudWarm(key) {
+  if (!wx || !wx.cloud || typeof wx.cloud.downloadFile !== 'function') {
+    delete downloading[key]
+    return
+  }
   const fileID = urlOf(key)
   try {
     wx.cloud.downloadFile({
@@ -129,6 +203,25 @@ function warmFile(key) {
     console.warn('[sound] downloadFile 抛错：', e)
     delete downloading[key]
   }
+}
+
+/**
+ * 预热一条音轨的本地文件：**先包内，包内没有才走云端**。
+ *
+ * 包内这条路不发任何网络请求，所以线上存储拉不到时音频照样能用。
+ */
+function warmFile(key) {
+  const t = byKey(key)
+  if (!t || localPath[key] || downloading[key]) return
+  downloading[key] = true
+  copyPackToLocal(key, p => {
+    if (p) {
+      localPath[key] = p
+      delete downloading[key]
+      return
+    }
+    cloudWarm(key)
+  })
 }
 
 /**
@@ -449,17 +542,32 @@ function synthChime() {
 }
 
 /** 提示音预下载：进页面就下好，燃尽时只做同步 play()。
- *  和白噪音同一个 wx.cloud.downloadFile，拿到的 tempFilePath 各端一致。
+ *  和白噪音同一个优先级：**包内优先**（audio/chime.mp3），没有再走云端。
  *  失败后不锁死 —— 每次点香都会再调一次，给网络抖动留重试机会。 */
 let chimeDownloading = false
+let chimeSource = ''       // 'pack' | 'cloud'，仅用于诊断
 function warmChime() {
   if (chimeLocal || chimeDownloading) return
+  chimeDownloading = true
+  copyPackToLocal('chime', p => {
+    if (p) {
+      chimeLocal = p
+      chimeSource = 'pack'
+      chimeDownloading = false
+      console.log('[chime] 包内提示音已就位：', p)
+      return
+    }
+    cloudWarmChime()
+  })
+}
+
+function cloudWarmChime() {
   if (typeof wx === 'undefined' || !wx.cloud || typeof wx.cloud.downloadFile !== 'function') {
-    console.warn('[chime] 无 wx.cloud.downloadFile，无法下载真提示音')
+    console.warn('[chime] 包内没有提示音，且无 wx.cloud.downloadFile，只能用合成音')
+    chimeDownloading = false
     return
   }
   const fileID = ROOT + CHIME_FILE
-  chimeDownloading = true
   try {
     wx.cloud.downloadFile({
       fileID,
@@ -467,6 +575,7 @@ function warmChime() {
         chimeDownloading = false
         if (res && res.tempFilePath) {
           chimeLocal = res.tempFilePath
+          chimeSource = 'cloud'
           console.log('[chime] 真提示音已下载到本地：', chimeLocal)
         } else {
           console.warn('[chime] 下载返回但没有 tempFilePath', res)
@@ -529,6 +638,8 @@ function chimeStatus() {
   return {
     useFile: CHIME_USE_FILE,
     fileID: ROOT + CHIME_FILE,
+    packFile: PACK_DIR + 'chime.mp3',
+    source: chimeSource,
     local: chimeLocal || '',
     downloading: !!chimeDownloading,
     webAudioReady: !!(chimeCtx && typeof chimeCtx.createOscillator === 'function')
@@ -539,6 +650,8 @@ module.exports = {
   TRACKS,
   ROOT,
   DIR,
+  PACK_DIR,
+  PACK_VER,
   DEFAULT_KEY,
   init,
   play,
@@ -555,5 +668,7 @@ module.exports = {
   playChime,
   chimeStatus,
   CHIME_FILE,
+  // 诊断/测试用：看某条音轨最终拿到的是哪个本地路径（空 = 还没就位）
+  localOf: key => localPath[key] || '',
   hasApi: () => !!(wx && typeof wx.createInnerAudioContext === 'function')
 }
