@@ -102,6 +102,26 @@ const prefer = {}
 /** getTempFileURL 换来的 https 备用地址 */
 const urlCache = {}
 
+/**
+ * 云端这条路彻底不通时，跑一次云存储自检（整会话只跑一次）。
+ *
+ * 为什么不再只是 console.warn(err)：早先线上十轨全哑，控制台只有一行看不出所以然的
+ * 对象 —— getTempFileURL 每个文件自己的 status 根本没读，于是结论只能停在
+ * 「存储读不到」。自检会把对照图 + 十条音轨的真错误码一起打出来，
+ * 一眼分辨是路径错、环境错还是权限错。
+ */
+let cloudProbed = false
+function probeCloud(why) {
+  if (cloudProbed) return
+  cloudProbed = true
+  try {
+    console.warn('[sound] 云端音频不可用（' + why + '），自动跑一次云存储自检：')
+    require('./cloudcheck').run()
+  } catch (e) {
+    console.warn('[sound] 自检没跑起来：', e)
+  }
+}
+
 function byKey(key) {
   for (let i = 0; i < TRACKS.length; i++) {
     if (TRACKS[i].key === key) return TRACKS[i]
@@ -195,8 +215,10 @@ function cloudWarm(key) {
         delete downloading[key]
       },
       fail: err => {
-        console.warn('[sound] 下载本地音频失败：', fileID, err)
         delete downloading[key]
+        console.warn('[sound] 下载云端音频失败：' + fileID +
+          ' errCode=' + (err && err.errCode) + ' errMsg=' + (err && (err.errMsg || err.message)))
+        probeCloud('downloadFile 失败 ' + key)
       }
     })
   } catch (e) {
@@ -240,14 +262,30 @@ function warmUrl() {
       fileList: pending.map(p => ROOT + DIR + p.file),
       success: res => {
         const list = (res && res.fileList) || []
+        let bad = 0
         list.forEach((item, i) => {
-          if (item && item.tempFileURL) urlCache[pending[i].cacheKey] = item.tempFileURL
+          const p = pending[i] || {}
+          // status !== 0 就是这一个文件没换成地址（多半是 file not exist / 无权限）。
+          // 老代码只认 tempFileURL，把 status 和 errmsg 丢了，等于自己蒙住眼睛。
+          if (!item || (typeof item.status === 'number' && item.status !== 0)) {
+            bad++
+            console.warn('[sound] 换地址失败：' + p.file +
+              ' status=' + (item && item.status) +
+              ' errmsg=' + (item && (item.errmsg || item.message)))
+            return
+          }
+          if (item.tempFileURL) urlCache[p.cacheKey] = item.tempFileURL
         })
+        if (bad) probeCloud('getTempFileURL 有 ' + bad + '/' + pending.length + ' 条失败')
       },
-      fail: err => console.warn('[sound] 换临时地址失败，退回 fileID：', err)
+      fail: err => {
+        console.warn('[sound] 换临时地址整批失败：', err && (err.errMsg || err.message || err))
+        probeCloud('getTempFileURL 整批失败')
+      }
     })
   } catch (e) {
-    console.warn('[sound] 换临时地址失败，退回 fileID：', e)
+    console.warn('[sound] 换临时地址抛错：', e)
+    probeCloud('getTempFileURL 抛错')
   }
 }
 
@@ -583,7 +621,9 @@ function cloudWarmChime() {
       },
       fail: err => {
         chimeDownloading = false
-        console.warn('[chime] 下载失败：', fileID, err)
+        console.warn('[chime] 下载失败：' + fileID +
+          ' errCode=' + (err && err.errCode) + ' errMsg=' + (err && (err.errMsg || err.message)))
+        probeCloud('提示音下载失败')
       }
     })
   } catch (e) {

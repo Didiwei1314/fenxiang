@@ -1029,12 +1029,9 @@ Page({
 
   /** 点胶囊主体：播 / 停 */
   toggleSound() {
-    // 音频只在云存储里，没 init 成功时点下去是「等 5 秒然后什么都没有」，
-    // 不如直接说清楚（和图片是同一套约束，见 utils/asset.wxs）
-    if (!app.globalData.cloud) {
-      this.toast('声音存在云端，当前没连上')
-      return
-    }
+    // 音频已经打进代码包（audio/），播放不依赖云存储 —— 这里**不能**再拿
+    // app.globalData.cloud 当门禁：没 init 云也能出声，拦下来反而是「点了没反应」。
+    // 真要没声，sounds 会走 onError 上报，提示语由 toast 统一给。
     try {
       sound.toggle()
     } catch (e) {
@@ -1057,10 +1054,7 @@ Page({
     const i = Number(e.currentTarget.dataset.i)
     const t = sound.TRACKS[i]
     if (!t) return
-    if (!app.globalData.cloud) {
-      this.toast('声音存在云端，当前没连上')
-      return
-    }
+    // 同上：包内音频不看 cloud 开关
     this.setData({ soundPanel: false })
     if (t.key === this.data.soundKey && this.data.soundOn) {
       sound.pause()

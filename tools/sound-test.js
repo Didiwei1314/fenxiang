@@ -479,5 +479,64 @@ console.log('\n===== P. 包内音频优先（不依赖网络与存储权限） =
   ck(writeCalls === 2, '只释放了包内那两条（rain + chime）', writeCalls)
 }
 
+/**
+ * 第 Q 组：云存储自检的判定逻辑
+ * 线上「十轨全哑」时只能得出「存储读不到」，就是因为判定没有分叉。
+ * 这里把五种典型形态各跑一遍，保证报告说的是人话、且不会把两类问题混成一条。
+ */
+console.log('\n第 Q 组：云存储自检判定')
+{
+  const C = require(root + '/utils/cloudcheck.js')
+  const row = (kind, status, errmsg) => ({ name: kind, kind, status, errmsg, id: 'cloud://env.bucket/x' })
+
+  ck(C.envOfFileID('cloud://pro-a.7072-pro-a-125/x.mp3') === 'pro-a', 'fileID 环境段解析正确')
+
+  const files = [{ name: 'img', kind: 'img', id: 'cloud://pro-a.b/images/bg.jpg' }]
+  const envMismatch = C.judge(files, [row('img', 0)], 'pro-b')
+  ck(envMismatch.verdict === 'ENV_MISMATCH', '环境和 fileID 不一致 → ENV_MISMATCH', envMismatch.verdict)
+
+  const imgDead = C.judge(files, [row('img', -1, 'permission denied')], 'pro-a')
+  ck(imgDead.verdict === 'STORAGE_UNREADABLE', '对照图也失败 → 判存储不可读而不是音频路径', imgDead.verdict)
+
+  const rows = [row('img', 0)].concat(Array.from({ length: 10 }, () => row('audio', -1, 'file not exist')))
+  const pathWrong = C.judge(files, rows, 'pro-a')
+  ck(pathWrong.verdict === 'AUDIO_PATH_WRONG', '图通、音频全挂 → 判音频路径/文件名', pathWrong.verdict)
+  ck(/audios\//.test(pathWrong.advice), '建议里点明要核对 audios/ 目录名')
+
+  const part = [row('img', 0)].concat(Array.from({ length: 9 }, () => row('audio', 0)), [row('audio', -1)])
+  ck(C.judge(files, part, 'pro-a').verdict === 'AUDIO_PARTIAL', '个别失败 → AUDIO_PARTIAL')
+
+  const allOk = [row('img', 0)].concat(Array.from({ length: 10 }, () => row('audio', 0)))
+  const okRep = C.judge(files, allOk, 'pro-a')
+  ck(okRep.verdict === 'STORAGE_OK', '全部可换地址 → 存储这层是通的', okRep.verdict)
+
+  // 假 wx 跑一遍完整流程：逐条 status 必须被记下来，而不是只留一句「失败了」
+  global.wx = {
+    cloud: {
+      getTempFileURL(opt) {
+        opt.success({
+          fileList: opt.fileList.map((id, i) => (
+            i === 0
+              ? { fileID: id, tempFileURL: 'https://x/bg.jpg', status: 0 }
+              : { fileID: id, status: -1, errmsg: 'file not exist' }
+          ))
+        })
+      },
+      downloadFile(opt) { opt.fail({ errCode: -501004, errMsg: 'file not exist' }) }
+    }
+  }
+  delete require.cache[require.resolve(root + '/utils/cloudcheck.js')]
+  const C2 = require(root + '/utils/cloudcheck.js')
+  C2.run({ quiet: true }).then(rep => {
+    ck(rep.urlRows.length === 11, '11 个 fileID 全部有独立结果', rep.urlRows.length)
+    ck(rep.urlRows.filter(r => r.status === -1).length === 10, '逐条 status 被记录下来')
+    ck(rep.downloadRows.some(r => r.errCode === -501004), 'downloadFile 的 errCode 被记录下来')
+    ck(rep.verdict === 'AUDIO_PATH_WRONG', '整体判定落到音频路径', rep.verdict)
+    console.log(ok ? '\n全部通过 ✅' : '\n有失败 ❌')
+    process.exit(ok ? 0 : 1)
+  })
+  return
+}
+
 console.log(ok ? '\n全部通过 ✅' : '\n有失败 ❌')
 process.exit(ok ? 0 : 1)

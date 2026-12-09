@@ -42,5 +42,10 @@ App({
     // 调试入口：Console 里 getApp().globalData.api.status() 就能看清走云还是本地。
     // 降级是静默的（页面照样能玩），不主动暴露的话很容易「以为通了」。
     this.globalData.api = require('./utils/api')
+
+    // 云存储自检：Console 里 getApp().globalData.cloudcheck.run() 一次打印
+    // 图 + 十条音频各自的 getTempFileURL status、downloadFile errCode 和结论。
+    // 只读不写，不产生额外云函数调用，出问题再跑，平时不用管。
+    this.globalData.cloudcheck = require('./utils/cloudcheck')
   }
 })

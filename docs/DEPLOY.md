@@ -195,6 +195,36 @@ iOS / 安卓 / 鸿蒙(`ohos`, `ohos_pc`) / 模拟器 / PC 微信走同一条路�
 拿它跟云存储实际文件比对，别猜。要重新生成占位音：`node tools/gen-ambient.js` 产出 WAV，
 再转成 mp3（`TRACKS.file` 已经是 `.mp3`，不用再改），上传到 `audios/` 对应英文名。
 
+#### 存储自检：图能显示、音频全挂时先跑这个
+
+早先「十轨全哑」只留了一句「存储读不到」，因为代码没读 `getTempFileURL` 每个文件自己的
+`status`，`downloadFile` 的 `errCode` 也没打出来 —— 结论只能靠猜。`utils/cloudcheck.js`
+把这件事一次说清：同一环境里放**一张对照图**和**十条音轨**一起测，一次运行输出
+每条的 `status` / `errmsg`、真正下载的 `errCode`，并给一句判定。
+
+跑法（开发者工具或真机 vConsole）：
+
+```js
+getApp().globalData.cloudcheck.run()
+```
+
+也可以什么都不做：云端取音频失败时 `sounds.js` 会自动跑一次（整会话一次），
+报告直接进 Console，前缀 `[cloud-check]`。
+
+判定表：
+
+| verdict | 含义 | 下一步 |
+|---|---|---|
+| `ENV_MISMATCH` | fileID 里的环境段 ≠ `utils/env.js` 的 `ENV_ID` | 文件传错环境了：传到 `ENV_ID` 那个环境，或把 `ROOT`/`BASE` 改成文件所在环境 |
+| `STORAGE_UNREADABLE` | **连对照图都换不到地址** | 不是音频问题：查存储权限是否「所有用户可读」、云环境是否正常、网络是否通 |
+| `AUDIO_PATH_WRONG` | 图通、十条音频全失败 | 路径/文件名：`audios/`（复数）、大小写、后缀 `.mp3`、`TRACKS.file` 与云端逐一对应（含 `howling-wind.mp3`） |
+| `AUDIO_PARTIAL` | 部分失败 | 看 errmsg 里 `not exist` 的那几条，改文件名 |
+| `STORAGE_OK` | 全部 fileID 都能换地址 | 存储这层没问题，去查下载/播放那一环（并发、临时地址过期、iOS 不认 fileID 直连） |
+
+「图能显示、音频全挂」在判定上只会是 `AUDIO_PATH_WRONG` 或 `AUDIO_PARTIAL`：
+`<image>` 和 `downloadFile` 用的是同一个存储读权限，图片能出来，就说明**不是权限问题**。
+
+
 ---
 
 ### 2.3 燃尽提醒（订阅消息 + 提示音）
