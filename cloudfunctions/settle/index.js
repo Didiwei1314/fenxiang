@@ -123,6 +123,16 @@ async function settleDay(dateStr) {
         if (s.openid && !seen[s.openid]) { seen[s.openid] = 1; people.push(s) }
       })
 
+      /**
+       * 「昨日 N 人同坐」的口径：**当天在这间房里坐过的真人**（seats ∪ past 去重）。
+       *
+       * 不能再用 materialize 出来的 realSeats —— 那是「23:59 还占着座的人」。
+       * 白天满 8 人、有人先走、座位又被后来的人顶上，到半夜可能只剩 1 个人在座，
+       * 小札就写成「1 人同坐」，而用户明明跟 7 个人一起坐了一整天。
+       * past 里的人本来就已经参与排名（见下面循环），人数却不算他们，两处口径不一致。
+       */
+      const sitters = Math.max(1, people.length)
+
       // 一间房最多 8 个人，并行写比串行快 8 倍 —— 定时器只有 60 秒
       const tasks = people.map(seat => (async () => {
         const uid = 'u_' + L.hash(seat.openid).toString(36)
@@ -140,13 +150,18 @@ async function settleDay(dateStr) {
           // 清零、小札也生成了。这时候再写 pendingReport：
           //   ① 日期对不上，永远不会被认领；
           //   ② 数值全是 0 / 今天的，反而把 lastRank 写坏。
-          // 所以这类人只补正小札里的名次，不写 pendingReport。
+          // 所以这类人只补正小札，不写 pendingReport。
+          //
+          // 【必须同时补 seats】rollover 那一刻定时器还没跑，兜底只能拿 lastRank
+          // 顶同坐人数，于是写成「1 人同坐、第 1 席」；等 00:05 结算到了，
+          // 以前只改 rank 不改 seats，这个 1 就永远留在了小札上。
           if (u.day !== dateStr) {
-            if (u.report && u.report.date === dateStr && u.report.rank !== rank) {
-              await db.collection(USERS).doc(seat.openid).update({
-                data: { report: Object.assign({}, u.report, { rank }), lastRank: rank }
-              })
+            const cur = u.report
+            const patch = { lastRank: rank, lastSeats: sitters }
+            if (cur && cur.date === dateStr) {
+              patch.report = Object.assign({}, cur, { rank, seats: sitters })
             }
+            await db.collection(USERS).doc(seat.openid).update({ data: patch })
             return
           }
 
@@ -156,15 +171,17 @@ async function settleDay(dateStr) {
               pendingReport: {
                 date: dateStr,
                 rank,
-                // 同坐人数也要按真人算：名次已经是「真人里第几」，
-                // 人数还写 8 就会出现「与 7 位道友同窗，你坐在第 1 席」
-                // —— 名次的分母和人数对不上，读起来像 bug。
-                seats: Math.max(1, realSeats.length),
+                // 同坐人数按真人算：名次已经是「真人里第几」，
+                // 人数还写 8 就会出现「与 7 位道友同窗，你坐在第 1 席」。
+                // 口径是「当天在这间房坐过的人」，不只是此刻还在座的 —— 见 sitters。
+                seats: sitters,
                 sticks: u.sticks || 0,
                 minutes: Math.round(u.minutes || 0),
                 qi: Math.round(u.dailyQi || 0)
               },
-              lastRank: rank
+              lastRank: rank,
+              // 定时器万一没跑到、走 rollover 兜底时，人数不至于又退回 1
+              lastSeats: sitters
             }
           })
           settledUsers++

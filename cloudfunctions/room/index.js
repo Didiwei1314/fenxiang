@@ -141,17 +141,20 @@ async function rolloverIfNeeded(user, openid, today) {
     //
     // 名次只有真人之间才算（见 lib.materialize），所以这里的兜底不能再用
     // L.SEAT_COUNT：8 席里可能只有 1 个真人，「第 8 席」是编不出来的。
-    // 拿不到 lastRank 时按「一个人独坐」写 —— 和「没被结算」这件事本身的
-    // 不确定程度相当，至少不会和「与 N 位同窗」自相矛盾。
+    //
+    // 【人数不能拿 lastRank 顶】以前写的是 seats = max(1, lastRank)，于是
+    // 「一个人独坐」和「与 7 人同坐、排第 1」会变成同一个 1：真人 8 个的房间
+    // 也会写成「1 人同坐」。现在优先读 settle 留下的 lastSeats，lastRank 只作最后的兜底。
     report: pending || (hadDay ? {
       date: base.day,
       rank: base.lastRank || 1,
-      seats: Math.max(1, Number(base.lastRank) || 1),
+      seats: Math.max(1, Number(base.lastSeats) || Number(base.lastRank) || 1),
       sticks: base.sticks || 0,
       minutes: Math.round(base.minutes || 0),
       qi: Math.round(base.dailyQi || 0)
     } : null),
     lastRank: pending ? pending.rank : (base.lastRank || null),
+    lastSeats: pending ? pending.seats : (base.lastSeats || null),
     lastActiveAt: Date.now()
   })
   delete next._id

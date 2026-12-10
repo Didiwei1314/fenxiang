@@ -458,6 +458,7 @@ NPC 的清气是按「这位道友今天打算坐 40~150 分钟」伪随机生�
 | 榜上名次对不上 | 快照里 `isNpc === false` 那几席的 `qi` | 名次只在真人之间排（`rankTotal` = 真人总数）；道友 `rank` 恒为 0，把它算进去就会「对不上」 |
 | 模拟器能播白噪音、iOS 真机报 `-1 audioInstance is not set` | 根因是**把 cloud fileID 直接当音频 src**，微信 iOS 客户端不接受（开发者工具/安卓却正常）。修法：`sounds.js` 用 `wx.cloud.downloadFile` 先把 mp3 下到本地临时文件，`init()` 阶段就预下载全部音轨，InnerAudioContext 播本地路径。另配 mp3+英文名、双实例交替消 `-11850`、本地→https→fileID 兜底链 | 看 Console `[sound] onError code= … msg= … src= …` 整行。`src` 应是 `wxfile://` 或 `http://tmp` 开头；若还是 `cloud://` 说明下载没成功走了兜底。**别信 toast 数字**（可能抓到环境 ID 里的 `7072`） |
 | 图能显示、十条音频全拉不到 | 跑 `getApp().globalData.cloudcheck.run()`（`utils/cloudcheck.js`） | 判定为 `AUDIO_PATH_WRONG` 就是目录/文件名对不上（`audios/` 复数、大小写、`howling-wind.mp3`）；判定为 `STORAGE_UNREADABLE` 连图都取不到才是权限/环境。**图能出来 = 存储读权限没问题**，别再把两类混成「存储读不到」 |
+| 小札写「1 人同坐」，但昨天屋里明明有 8 个人 | `room.seats` **和** `room.past` 里昨天有几个真人 openid | 两个口径都能错：① 以前人数只数 23:59 还在座的（被顶进 `past` 的没算）；② 00:02 就翻篇的人，兜底拿 `lastRank` 顶人数。现在按 `seats ∪ past` 去重算，且结算会补正已翻篇那批人的 `seats`（`cloud-e2e` 第 52、53 组） |
 | 音频报 `-7072` 或某端播放失败 | 优先查文件本身：是不是超大 wav（>2MB）、采样率/位深是否标准。转成 mp3 单声道 64kbps 再传 | 云端传 `audios/x.mp3`（`TRACKS.file` 已按 `.mp3`，没有 wav 兜底） |
 | 播了几秒突然没声 / 换轨后两条叠着响 | 换轨是新实例先 `play()`、旧实例后 `pause()`，**不对任何实例 stop** —— 这样两条不会叠响，也不会触发 iOS `-11850` | `play()` 用两个 slot 交替，顺序「先播新、再停旧」（`sound-test` 第 4 组） |
 | 换了音轨只响一条 / 两条叠着响 | 换轨顺序必须是 stop → 换 src → play（`sound-test` 第 4 组） | 顺序反了 iOS 上两条会混 |

@@ -1451,6 +1451,75 @@ const me = snap => snap.seats.filter(s => s.isSelf)
   ck(stSnap.snapshot.needSettle === stStart2,
     '记录搬进 past 后仍能带出 needSettle', stSnap.snapshot.needSettle)
 
+  console.log('\n===== 52. 小札的「同坐人数」按当天坐过的真人算 =====')
+  // 线上的真实场景：8 个真人坐满一整天，中途有人走、座位被后来的人顶上，
+  // 到午夜只剩 1~3 个人还占着座。以前 seats 取 materialize 的真人席位，
+  // 小札就写成「1 人同坐」（名次却是第 1），和用户看到的「屋里 8 个人」对不上。
+  now = Date.UTC(2026, 11, 23, 16, 5, 0)        // 12-24 00:05，结算 12-23
+  const s52 = '2026-12-23'
+  const room52 = s52 + '#1'
+  const seat52 = (id, slot, qi) => ({
+    slot, openid: id, name: id, avatarId: 0, qi, state: 'idle', type: 'normal',
+    totalSec: 0, startAt: 0, endAt: 0, lastSettledStartAt: 0, lastSeenAt: now
+  })
+  const live52 = [seat52('s52a', 0, 300), seat52('s52b', 1, 200), seat52('s52c', 2, 100)]
+  const past52 = [3, 4, 5, 6, 7].map((slot, i) => seat52('s52p' + i, slot, 50))
+  live52.concat(past52).forEach(s => {
+    coll('users').set(s.openid, {
+      name: s.openid, avatarId: 0, totalQi: s.qi, day: s52, dailyQi: s.qi,
+      minutes: 25, sticks: 1, roomId: room52, slot: s.slot, homeNo: 1, lastActiveAt: 0
+    })
+  })
+  coll('rooms').set(room52, {
+    _id: room52, date: s52, no: 1,
+    seats: clone(live52), past: clone(past52), settled: false, snapshot: null
+  })
+  const r52 = await ops(settleFn, { Type: 'Timer' })
+  ck(r52.settledRooms >= 1, '结算跑了', r52.settledRooms)
+  const reported52 = live52.concat(past52).map(s => (userDoc(s.openid).pendingReport || {}).seats)
+  ck(reported52.every(n => n === 8),
+    '8 个真人坐过 → 每人小札都写 8 人同坐（不只是午夜还在座的那 3 个）', reported52)
+  const rankP = userDoc('s52p0').pendingReport.rank
+  ck(rankP >= 1 && rankP <= 8, 'past 里那位的名次仍在 1~8 内', rankP)
+
+  console.log('\n===== 53. 00:02 就翻篇的人：小札人数会被结算补正 =====')
+  // 用户在 00:02 进过房 → rollover 先跑、定时器还没跑，兜底只能拿 lastRank 顶人数，
+  // 于是写成「1 人同坐」。00:05 结算到了以前只补 rank，这个 1 就永远留在小札上。
+  now = Date.UTC(2026, 11, 24, 16, 5, 0)        // 12-25 00:05，结算 12-24
+  const s53 = '2026-12-24'
+  const room53 = s53 + '#1'
+  function seat53(id, slot, qi) {
+    return {
+      slot, openid: id, name: id, avatarId: 0, qi, state: 'idle', type: 'normal',
+      totalSec: 0, startAt: 0, endAt: 0, lastSettledStartAt: 0, lastSeenAt: now
+    }
+  }
+  const live53 = [0, 1, 2, 3, 4, 5, 6, 7].map(slot => seat53('s53_' + slot, slot, 400 - slot * 50))
+  live53.forEach(s => {
+    coll('users').set(s.openid, {
+      name: s.openid, avatarId: 0, totalQi: s.qi, day: s53, dailyQi: s.qi,
+      minutes: 50, sticks: 2, roomId: room53, slot: s.slot, homeNo: 1, lastActiveAt: 0
+    })
+  })
+  // 这一位已经翻篇（day 是 12-25），并且被兜底写成了 1 人同坐
+  coll('users').set('s53_0', {
+    name: 's53_0', avatarId: 0, totalQi: 400, day: '2026-12-25', dailyQi: 0, minutes: 0,
+    sticks: 0, roomId: null, slot: 0, homeNo: 1, lastActiveAt: 0,
+    report: { date: s53, rank: 1, seats: 1, sticks: 2, minutes: 50, qi: 400 },
+    lastRank: 1, lastSeats: 1
+  })
+  coll('rooms').set(room53, {
+    _id: room53, date: s53, no: 1,
+    seats: clone(live53), past: [], settled: false, snapshot: null
+  })
+  const r53 = await ops(settleFn, { Type: 'Timer' })
+  ck(r53.settledRooms >= 1, '结算跑了', r53.settledRooms)
+  const fixed = userDoc('s53_0')
+  ck(fixed.report && fixed.report.seats === 8, '小札人数从 1 补正成 8', fixed.report && fixed.report.seats)
+  ck(fixed.report && fixed.report.rank === 1, '名次照旧（他确实是第 1）', fixed.report && fixed.report.rank)
+  ck(fixed.lastSeats === 8, 'lastSeats 也留下来了（定时器再挂时兜底有数可用）', fixed.lastSeats)
+  ck(!('pendingReport' in fixed), '仍然不写 pendingReport（日期对不上）', Object.keys(fixed))
+
   Date.now = REAL_NOW
   console.log(ok ? '\n全部通过 ✅' : '\n有失败 ❌')
   process.exit(ok ? 0 : 1)

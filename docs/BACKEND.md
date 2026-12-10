@@ -379,7 +379,9 @@ res  { ok, gain, qiGain, capped, minutes, snapshot }
 - **被顶进 `past` 的人**：以前写 `pendingReport` 只遍历 `room.seats`，这些人第二天没有小札，
   名次会退回 `lastRank`（可能是前天的）。现在按 `seats + past` 去重遍历，`past` 里的人用清气与 8 席比较出名次。
 - **00:02 就 rollover 过的人**：`day` 已是今天，再写 `pendingReport` 日期对不上、数值又全是 0，
-  只会把 `lastRank` 写坏。现在跳过，改为直接补正 `report.rank`。
+  只会把 `lastRank` 写坏。现在跳过，改为直接补正 `report.rank` **和 `report.seats`**。
+  为什么连人数也要补：rollover 那一刻定时器还没跑，兜底只能拿 `lastRank` 顶同坐人数
+  （写成「1 人同坐、第 1 席」），以前结算只改 rank 不改 seats，这个 1 就永远留在小札上。
 
 ### `settle`
 
@@ -391,8 +393,13 @@ res  { report: { rank, seats, sticks, minutes, qi, todayQi, totalQi, todayMinute
 //   report 只认「昨日」：r.date !== prevDay(now) → null。
 //   隔三天回来还把 12-09 的小札当「昨日」弹，等于说「你昨天坐了 25 分钟」。
 //   老数据没有 date 字段 → 照旧给（宁可多弹一次，也别让老用户丢小札）。
-//   seats = 同坐的**真人**数（不是 8）：名次只在真人之间排，两者必须同一个分母，
-//   否则会出现「与 7 位同窗，你坐在第 1 席」。老数据里 seats 仍可能是 8。
+//   seats = 同坐的**真人**数（不是 8），口径是「当天在这间房里坐过的人」：
+//           room.seats ∪ room.past 按 openid 去重后的条数，含后来被顶走的。
+//           不能只数 23:59 还占着座的：满 8 人轮换一天后，半夜可能只剩 1 个人在座，
+//           小札会写成「1 人同坐」，和用户看到的「屋里 8 个人」自相矛盾。
+//           名次只在真人之间排，所以 seats 同时也是名次的分母（rank ≤ seats）；
+//           轮换过的房间唯一人数可能 > 8，这是真实的「今天来过几个人」。
+//           老数据里 seats 仍可能是 8（当时按 SEAT_COUNT 写的）。
 ```
 
 **为什么有第二趟（01:05）**：一趟挂掉，当天所有人的 `pendingReport` 就没了，只剩 `rolloverIfNeeded`
@@ -400,7 +407,8 @@ res  { report: { rank, seats, sticks, minutes, qi, todayQi, totalQi, todayMinute
 只会捡第一趟因超时漏掉的那几间，**不会把用户的小札重算成另一个数**。第 40 组盯着这两件事。
 
 定时器失败时的兜底：`room.join` 的 `rolloverIfNeeded` 发现没有 `pendingReport`（定时器挂了 / 昨天没进过房）
-→ 就地按 `user` 自己那份当日字段拼一张小札，名次取 `lastRank`。用户永远不会因为定时器没跑而看不到小札。
+→ 就地按 `user` 自己那份当日字段拼一张小札，名次取 `lastRank`，人数取 `lastSeats`
+（定时器每次结算都会顺手写一份，后面没有就退回 `lastRank`）。用户永远不会因为定时器没跑而看不到小札。
 
 ---
 
