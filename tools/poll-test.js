@@ -61,11 +61,13 @@ require.cache[apiPath] = {
 }
 
 const store = {}
+let keepScreen = null
 global.wx = {
   getStorageSync: k => (k in store ? JSON.parse(JSON.stringify(store[k])) : ''),
   setStorageSync: (k, v) => { store[k] = JSON.parse(JSON.stringify(v)) },
   removeStorageSync: k => { delete store[k] },
-  setKeepScreenOn: () => {},
+  // 常亮状态记下来：第 15 组要验「焚香中才开、回前台会重开」
+  setKeepScreenOn: o => { keepScreen = !!o.keepScreenOn },
   getWindowInfo: () => ({ statusBarHeight: 44, screenHeight: 812, safeArea: { bottom: 778 } }),
   createSelectorQuery: () => ({ select: () => ({ boundingClientRect: () => ({ exec: () => {} }) }) })
 }
@@ -385,6 +387,39 @@ const seat = (o) => Object.assign({ uid: 'u' + Math.random(), isNpc: false, away
     seats: [seat({ uid: 'me142', isSelf: true, state: 'idle', qi: 60 })]
   })
   ck(pq2.data.myQi === 60, '没有 self 时回退读席位 qi', pq2.data.myQi)
+
+  console.log('\n===== 15. 屏幕常亮：只跟着「正在烧」走，回前台要重开 =====')
+  // 常亮是全产品唯一一处系统副作用，开错了就是替用户白耗电；
+  // 开漏了则「点了香、切出去看一眼消息再回来」屏幕又按系统时间息屏。
+  const keep15 = makePage()
+  keep15.data.status = 'idle'
+  keep15._endAt = 0
+  keep15.armKeepScreenOn()
+  ck(keepScreen === false, '静坐时不开常亮', keepScreen)
+
+  keep15.data.status = 'burning'
+  keep15._endAt = Date.now() + 10 * 60 * 1000
+  keep15.armKeepScreenOn()
+  ck(keepScreen === true, '焚香中开常亮', keepScreen)
+
+  // 过点但还没收香（render 下一拍就会收）：这一瞬间不该再占着常亮
+  keep15._endAt = Date.now() - 1000
+  keep15.armKeepScreenOn()
+  ck(keepScreen === false, '已到点（还没收香）就不开', keepScreen)
+
+  // 老实现的 bug：只在点香那一下开，回前台不重开 → 系统释放后一直息屏
+  const keep15b = makePage()
+  keep15b.data.status = 'burning'
+  keep15b._endAt = Date.now() + 8 * 60 * 1000
+  keep15b._room = { seats: [seat({ isSelf: true, state: 'burning', endAt: keep15b._endAt })] }
+  keep15b.armKeepScreenOn()
+  ck(keepScreen === true, '进页面恢复焚香时开着', keepScreen)
+  keep15b.onHide()
+  ck(keepScreen === false, '切后台主动释放（不占着系统标记）', keepScreen)
+  keep15b.onShow()
+  ck(keepScreen === true, '回前台香还烧着 → 重新开（这就是「常亮时灵时不灵」的根）', keepScreen)
+  keep15b.stopPoll()
+  keep15b.stopTicker()
 
   Object.assign(global, REAL)
   console.log(ok ? '\n全部通过 ✅' : '\n有失败 ❌')

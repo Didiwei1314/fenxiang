@@ -257,12 +257,19 @@ Page({
       }
     }
 
+    // 常亮必须在这里重开一次：切后台/锁屏后系统会把标记释放掉，
+    // 详见 armKeepScreenOn 的注释。
+    this.armKeepScreenOn()
+
     this.startTicker()   // 心跳常驻：自己 + 所有道友的倒计时都靠它
     this.startPoll()
   },
 
   onHide() {
     this._hideAt = Date.now()
+    // 离开前台就放开常亮。系统本来也会释放，这里显式写一次是为了让状态确定：
+    // 用户从「我的」页回到房间时，onShow 会按真实状态重新决定开还是关。
+    wx.setKeepScreenOn({ keepScreenOn: false })
     this.stopPresence()
     // 后台播不了声音，定时提示音一并撤掉；回前台不补播（后端会走订阅消息）
     clearTimeout(this._chimeTimer)
@@ -777,7 +784,7 @@ Page({
         }
         this.ensureTicker()
         this.render()
-        wx.setKeepScreenOn({ keepScreenOn: true })
+        this.armKeepScreenOn()
       })
       .catch(err => {
         this._starting = false
@@ -818,6 +825,27 @@ Page({
     try { wx.setStorageSync('zhshe_chime_on', on) } catch (e) {}
   },
 
+  /**
+   * 屏幕常亮：只在「自己这炷还烧着、且还没到点」时开，其余一律关。
+   *
+   * 为什么每次 onShow 都要重调：`setKeepScreenOn` 的生效范围只有「当前小程序前台」，
+   * 官方原话是「仅在当前小程序生效，离开小程序后设置失效」。切后台、锁屏、
+   * 甚至跳去别的页面，系统都会把这个标记释放掉，回前台**不会自动恢复**。
+   * 只在点香那一下开一次，就会出现「点了香、切出去看条消息再回来，屏幕又开始息屏了」
+   * —— 用户看到的就是「常亮时灵时不灵」。
+   *
+   * 为什么不在不烧香时也开着：这是全产品唯一一处系统级副作用（README 里写死的
+   * 硬边界），人在房间里闲聊也常亮，等于替用户决定白耗电、还可能烧屏。
+   */
+  armKeepScreenOn() {
+    const on = this.data.status === 'burning' && this._endAt > Date.now()
+    try {
+      wx.setKeepScreenOn({ keepScreenOn: on })
+    } catch (e) {
+      // 基础库 < 1.4.0 没有这个接口：不影响焚香，只是会照常息屏
+    }
+  },
+
   /** 从快照恢复一炷还在烧的香（熄屏 / 杀进程回来后仍然在烧） */
   resumeIncense(seat) {
     const now = Date.now()
@@ -830,7 +858,7 @@ Page({
       timerLabel: '焚香中',
       stickH: Math.round(RULES.STICK_FULL_HEIGHT * Math.min(1, (seat.endAt - now) / 1000 / this._total))
     })
-    wx.setKeepScreenOn({ keepScreenOn: true })
+    this.armKeepScreenOn()
     this.ensureTicker()
   },
 
@@ -848,7 +876,6 @@ Page({
       // 文字反馈由下面的结算 toast 出，这里只管声音，避免两个 toast 打架
       sound.playChime()
     }
-    wx.setKeepScreenOn({ keepScreenOn: false })
     if (this._room) {
       const s = this._room.seats.find(x => x.isSelf)
       if (s) { s.endAt = 0; s.state = 'idle' }
@@ -862,6 +889,7 @@ Page({
       btnText: TEXT.doneBtn,
       timerLabel: '已燃尽'
     })
+    this.armKeepScreenOn()   // status 已是 done → 关常亮，别再替用户耗电
     this.render()
 
     const noRank = !!this._noRank
